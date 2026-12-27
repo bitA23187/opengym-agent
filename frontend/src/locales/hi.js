@@ -1,5 +1,11 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "हर 24 घंटे में अपने आप जाँचें",
+  "Incremental update": "आंशिक अपडेट",
+  "Full APK": "पूरा APK",
+  "Skip this version": "यह संस्करण छोड़ें",
+  "Preparing and verifying APK…": "APK तैयार करके जाँचा जा रहा है…",
+  "Allow installs from openGym to update.": "अपडेट के लिए openGym से इंस्टॉल करने की अनुमति दें।",
   'View workout details': 'वर्कआउट की जानकारी देखें',
   "Same muscle and exercise type. The movement may differ.": "समान मांसपेशी और व्यायाम का प्रकार। गति अलग हो सकती है।",
   "Related muscles and exercise type. The movement may differ.": "संबंधित मांसपेशियाँ और समान व्यायाम प्रकार। गति अलग हो सकती है।",

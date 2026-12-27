@@ -1,5 +1,11 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "Автоматически проверять каждые 24 часа",
+  "Incremental update": "Частичное обновление",
+  "Full APK": "Полный APK",
+  "Skip this version": "Пропустить эту версию",
+  "Preparing and verifying APK…": "Подготовка и проверка APK…",
+  "Allow installs from openGym to update.": "Для обновления разрешите установку из openGym.",
   'View workout details': 'Подробнее о тренировке',
   "Same muscle and exercise type. The movement may differ.": "Та же мышца и тип упражнения. Движение может отличаться.",
   "Related muscles and exercise type. The movement may differ.": "Связанные мышцы и тот же тип упражнения. Движение может отличаться.",

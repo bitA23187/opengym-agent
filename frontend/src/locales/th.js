@@ -1,5 +1,11 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "ตรวจสอบอัตโนมัติทุก 24 ชั่วโมง",
+  "Incremental update": "อัปเดตเฉพาะส่วนที่เปลี่ยน",
+  "Full APK": "APK ฉบับเต็ม",
+  "Skip this version": "ข้ามเวอร์ชันนี้",
+  "Preparing and verifying APK…": "กำลังเตรียมและตรวจสอบ APK…",
+  "Allow installs from openGym to update.": "อนุญาตให้ติดตั้งจาก openGym เพื่ออัปเดต",
   'View workout details': 'ดูรายละเอียดการฝึก',
   "Same muscle and exercise type. The movement may differ.": "กล้ามเนื้อและประเภทการออกกำลังกายเดียวกัน การเคลื่อนไหวอาจต่างกัน",
   "Related muscles and exercise type. The movement may differ.": "กล้ามเนื้อที่เกี่ยวข้องและประเภทการออกกำลังกายเดียวกัน การเคลื่อนไหวอาจต่างกัน",

@@ -1,82 +1,108 @@
 package ch.duartesantos.opengym;
 
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.security.MessageDigest;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Minimal local Capacitor plugin that opens the Android package installer
- * for an APK file stored in the app's cache directory.
- *
- * Usage from JS:
- *   import { registerPlugin } from '@capacitor/core';
- *   const Install = registerPlugin('Install');
- *   await Install.installApk({ fileName: 'opengym-update.apk', sha256: '<64 hex>' });
- *
- * With `sha256` the file is streamed through SHA-256 first and a mismatch is refused (and the
- * file deleted) before the installer opens: the APK is ~300 MB, too big to hash in the WebView.
- */
 @CapacitorPlugin(name = "Install")
 public class InstallPlugin extends Plugin {
+    private final AtomicBoolean busy = new AtomicBoolean();
+
+    private File apk() { return new File(getContext().getCacheDir(), "opengym-update.apk"); }
+    private File patch() { return new File(getContext().getCacheDir(), "opengym-update.patch"); }
+
+    @Override
+    public void load() {
+        // The installer needs the file after startActivity, until the next app launch.
+        apk().delete();
+        patch().delete();
+    }
+
+    private boolean allowed() {
+        return Build.VERSION.SDK_INT < 26 || getContext().getPackageManager().canRequestPackageInstalls();
+    }
+
+    @PluginMethod
+    public void requestInstall(PluginCall call) {
+        if (allowed()) {
+            call.resolve();
+            return;
+        }
+        Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getContext().getPackageName()));
+        try {
+            startActivityForResult(call, intent, "permissionResult");
+        } catch (RuntimeException e) {
+            call.reject("Install permission unavailable", "permission");
+        }
+    }
+
+    @ActivityCallback
+    private void permissionResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (allowed()) call.resolve();
+        else call.reject("Install permission denied", "permission");
+    }
 
     @PluginMethod
     public void installApk(PluginCall call) {
-        String fileName = call.getString("fileName");
-        if (fileName == null || fileName.isEmpty()) {
-            call.reject("fileName is required");
+        if (!busy.compareAndSet(false, true)) {
+            call.reject("Update in progress");
             return;
         }
-
-        File file = new File(getContext().getCacheDir(), fileName);
-        if (!file.exists()) {
-            call.reject("APK file not found: " + fileName);
-            return;
-        }
-
-        String expected = call.getString("sha256");
-        if (expected != null && !expected.isEmpty()) {
+        new Thread(() -> {
+            boolean delta = call.getBoolean("delta", false);
             try {
-                if (!expected.equalsIgnoreCase(sha256(file))) {
-                    file.delete();
-                    call.reject("SHA-256 mismatch: the download may be corrupted or tampered with");
-                    return;
+                int size = call.getInt("size", 0);
+                if (delta) {
+                    ApkDelta.verify(patch(), call.getString("patchHash"));
+                    ApkDelta.apply(new File(getContext().getApplicationInfo().sourceDir), patch(), apk(), size);
                 }
+                if (size <= 0 || size > ApkDelta.MAX_SIZE || apk().length() != size) throw new IOException("Invalid APK size");
+                ApkDelta.verify(apk(), call.getString("sha256"));
+                checkPackage(call.getInt("code", 0));
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk());
+                Intent intent = new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getContext().startActivity(intent);
+                call.resolve();
             } catch (Exception e) {
-                call.reject("Could not check the download: " + e.getMessage());
-                return;
+                apk().delete();
+                call.reject(e.getMessage(), "install", e);
+            } finally {
+                patch().delete();
+                busy.set(false);
             }
-        }
-
-        Uri uri = FileProvider.getUriForFile(
-                getContext(),
-                getContext().getPackageName() + ".fileprovider",
-                file
-        );
-
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(uri, "application/vnd.android.package-archive");
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-        getContext().startActivity(intent);
-        call.resolve();
+        }, "openGym-update").start();
     }
 
-    private static String sha256(File file) throws Exception {
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
-        byte[] buf = new byte[1 << 16];
-        try (InputStream in = new FileInputStream(file)) {
-            for (int n; (n = in.read(buf)) > 0; ) md.update(buf, 0, n);
+    @SuppressWarnings("deprecation")
+    private void checkPackage(int code) throws Exception {
+        PackageManager pm = getContext().getPackageManager();
+        PackageInfo current = pm.getPackageInfo(getContext().getPackageName(), PackageManager.GET_SIGNATURES);
+        PackageInfo next = pm.getPackageArchiveInfo(apk().getAbsolutePath(), PackageManager.GET_SIGNATURES);
+        if (next == null || !current.packageName.equals(next.packageName)
+                || PackageInfoCompat.getLongVersionCode(next) != code
+                || code <= PackageInfoCompat.getLongVersionCode(current)
+                || current.signatures == null || current.signatures.length == 0
+                || !Arrays.equals(current.signatures, next.signatures)) {
+            throw new IOException("Incompatible APK");
         }
-        StringBuilder hex = new StringBuilder();
-        for (byte b : md.digest()) hex.append(String.format("%02x", b));
-        return hex.toString();
     }
 }

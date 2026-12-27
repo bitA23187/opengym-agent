@@ -1,5 +1,11 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "24 saatte bir otomatik kontrol et",
+  "Incremental update": "Artımlı güncelleme",
+  "Full APK": "Tam APK",
+  "Skip this version": "Bu sürümü atla",
+  "Preparing and verifying APK…": "APK hazırlanıyor ve doğrulanıyor…",
+  "Allow installs from openGym to update.": "Güncellemek için openGym üzerinden yüklemeye izin verin.",
   'View workout details': 'Antrenman ayrıntılarını gör',
   "Same muscle and exercise type. The movement may differ.": "Aynı kas ve egzersiz türü. Hareket farklı olabilir.",
   "Related muscles and exercise type. The movement may differ.": "İlgili kaslar ve aynı egzersiz türü. Hareket farklı olabilir.",

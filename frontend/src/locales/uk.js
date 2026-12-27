@@ -1,5 +1,11 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "Автоматично перевіряти кожні 24 години",
+  "Incremental update": "Часткове оновлення",
+  "Full APK": "Повний APK",
+  "Skip this version": "Пропустити цю версію",
+  "Preparing and verifying APK…": "Підготовка й перевірка APK…",
+  "Allow installs from openGym to update.": "Для оновлення дозвольте встановлення з openGym.",
   'View workout details': 'Деталі тренування',
   "Same muscle and exercise type. The movement may differ.": "Той самий м’яз і тип вправи. Рух може відрізнятися.",
   "Related muscles and exercise type. The movement may differ.": "Пов’язані м’язи й той самий тип вправи. Рух може відрізнятися.",

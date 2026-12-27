@@ -1,5 +1,11 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "Automatikus ellenőrzés 24 óránként",
+  "Incremental update": "Különbözeti frissítés",
+  "Full APK": "Teljes APK",
+  "Skip this version": "Verzió kihagyása",
+  "Preparing and verifying APK…": "Az APK előkészítése és ellenőrzése…",
+  "Allow installs from openGym to update.": "A frissítéshez engedélyezd a telepítést az openGym alkalmazásból.",
   'View workout details': 'Edzés részletei',
   "Same muscle and exercise type. The movement may differ.": "Azonos izom és gyakorlattípus. A mozgás eltérhet.",
   "Related muscles and exercise type. The movement may differ.": "Kapcsolódó izmok és azonos gyakorlattípus. A mozgás eltérhet.",

@@ -1,5 +1,11 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "প্রতি ২৪ ঘণ্টায় স্বয়ংক্রিয়ভাবে দেখুন",
+  "Incremental update": "আংশিক আপডেট",
+  "Full APK": "সম্পূর্ণ APK",
+  "Skip this version": "এই সংস্করণটি এড়িয়ে যান",
+  "Preparing and verifying APK…": "APK প্রস্তুত ও যাচাই করা হচ্ছে…",
+  "Allow installs from openGym to update.": "আপডেট করতে openGym থেকে ইনস্টল করার অনুমতি দিন।",
   'View workout details': 'ওয়ার্কআউটের বিস্তারিত',
   "Same muscle and exercise type. The movement may differ.": "একই পেশি ও ব্যায়ামের ধরন। নড়াচড়া ভিন্ন হতে পারে।",
   "Related muscles and exercise type. The movement may differ.": "সম্পর্কিত পেশি ও একই ব্যায়ামের ধরন। নড়াচড়া ভিন্ন হতে পারে।",

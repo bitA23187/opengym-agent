@@ -1,5 +1,11 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "24시간마다 자동 확인",
+  "Incremental update": "증분 업데이트",
+  "Full APK": "전체 APK",
+  "Skip this version": "이 버전 건너뛰기",
+  "Preparing and verifying APK…": "APK 준비 및 확인 중…",
+  "Allow installs from openGym to update.": "업데이트하려면 openGym의 앱 설치를 허용하세요.",
   'View workout details': '운동 상세 보기',
   "Same muscle and exercise type. The movement may differ.": "같은 근육과 운동 유형입니다. 동작은 다를 수 있습니다.",
   "Related muscles and exercise type. The movement may differ.": "관련 근육과 같은 운동 유형입니다. 동작은 다를 수 있습니다.",

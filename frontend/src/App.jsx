@@ -22,6 +22,7 @@ import Icon from './components/Icon.jsx'
 import TabBar from './components/TabBar.jsx'
 import ScrollTopButton from './components/ScrollTopButton.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { AutoUpdate } from './components/AndroidUpdate.jsx'
 import Modals from './components/Modals.jsx'
 import Toast from './components/Toast.jsx'
 import SyncBanner from './components/SyncBanner.jsx'
@@ -259,6 +260,7 @@ function Shell() {
       {!noTabs && <TabBar onStart={startFlow} />}
       {!noTabs && authed && <ScrollTopButton off={loc.pathname === '/workout'} path={loc.pathname} />}
       <RestTimer />
+      {MOBILE && ready && authed && !needsMobileOnboarding && !S.active && loc.pathname === '/home' && <AutoUpdate />}
       <Modals />
       <Toast />
       <TimerFlash />

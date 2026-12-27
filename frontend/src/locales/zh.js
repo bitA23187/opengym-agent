@@ -1,5 +1,11 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "每 24 小时自动检查更新",
+  "Incremental update": "增量更新",
+  "Full APK": "完整安装包",
+  "Skip this version": "跳过此版本",
+  "Preparing and verifying APK…": "正在准备并校验安装包…",
+  "Allow installs from openGym to update.": "请允许 openGym 安装应用后再更新。",
   'View workout details': '查看训练详情',
   "Same muscle and exercise type. The movement may differ.": "相同肌群和动作类型。运动方式可能不同。",
   "Related muscles and exercise type. The movement may differ.": "相关肌群和相同动作类型。运动方式可能不同。",

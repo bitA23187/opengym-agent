@@ -74,3 +74,73 @@ and target behaviors is a separate SDK/toolchain upgrade.
 
 Android's existing Health Connect integration in Settings writes workouts and
 weight. Reading sleep, heart rate and HRV is separate future work.
+
+## Android updates for this fork
+
+Build 30 is the first client for the `bitA23187/opengym-agent` release feed.
+Install it once as a signed APK. Older clients still check the upstream repository.
+Keep the exact signed APK for each build. Never reuse a version code, even when
+the display version is unchanged.
+
+Settings → About & updates shows the installed Android version and build.
+Check for updates always queries GitHub. Automatic checks run on entering or
+resuming the idle Home screen, at most once every 24 hours after success. An
+active workout, timer, or open sheet delays the check. A failed automatic check
+can retry after 15 minutes. Skipping a build affects automatic prompts on that
+device only. Checking sends no workout records or account credentials to GitHub.
+
+### Prepare and publish
+
+Use JDK 21, Python 3.9+, Android Build Tools and the authenticated GitHub CLI.
+Build the mobile assets and copy them to Android as above. Run
+`./gradlew :app:testReleaseUnitTest :app:assembleRelease` in `frontend/android`.
+Align and sign the release with the existing installation's signing key.
+The updater expects package `ch.duartesantos.opengym` and an increasing
+`versionCode`. The separate `.test` application cannot install this channel.
+
+Run from the repository root with a new output directory for each invocation.
+
+```sh
+# Local rehearsal with one or more previous signed APKs
+python3 scripts/android/release.py signed.apk artifacts/android/rehearsal --base previous.apk
+# Preview with up to three published Android bases, without publishing
+python3 scripts/android/release.py signed.apk artifacts/android/preview --github
+```
+
+The script prints the expected tag (for example `android-v1.4.5-30`), file
+sizes and hashes. Before publishing, check the target account, repository and
+source revision, and push the corresponding reviewed tag. The following command
+publishes a public release under that existing tag. Use a plain-text notes file
+for the in-app changelog.
+
+```sh
+python3 scripts/android/release.py signed.apk artifacts/android/publish --publish notes.txt
+```
+
+The command downloads up to three previous Android releases and prepares a
+direct patch from each. It verifies the APK signatures, runs the Android Java
+patch reader on each smaller patch and compares its output byte for byte with
+the signed target before calling `gh release create`. The initial release has
+only the full APK. For a locally distributed initial build, publish that same
+signed file so the next release can generate its patch.
+
+The public GitHub API supplies the asset sizes, SHA-256 digests and download
+URLs. The client scans the latest 100 releases for stable Android tags,
+ignoring drafts, prereleases, older date-based tags and source releases.
+Build 31, for example, serves `openGym-v31.apk` and optionally
+`openGym-v30-to-v31.patch`. Each OGD1 patch contains the old APK digest and
+a gzip-compressed stream of literal data and copy ranges. Allow space for the
+patch, reconstructed APK and Android installer staging. The client verifies
+the patch and base, then checks the final APK digest, package, version code
+and signing certificate. A failed patch requires confirmation before the full
+APK is downloaded. Temporary files stay in app cache until cleanup.
+
+### Device acceptance
+
+On a test device install the initial signed APK. Check for a newer published
+build in Settings, deny and then grant permission to install from openGym.
+Confirm the displayed download size, system installation prompt, new version
+code and retained workouts. Repeat with a missing patch and a different base
+APK of the same build, checking that the full download requires consent.
+Verify the manual check still works after skipping a build or disabling
+automatic checks.

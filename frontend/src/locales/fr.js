@@ -1,5 +1,11 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "Vérifier automatiquement toutes les 24 heures",
+  "Incremental update": "Mise à jour incrémentielle",
+  "Full APK": "APK complet",
+  "Skip this version": "Ignorer cette version",
+  "Preparing and verifying APK…": "Préparation et vérification de l’APK…",
+  "Allow installs from openGym to update.": "Autorisez les installations depuis openGym pour effectuer la mise à jour.",
   'View workout details': 'Voir les détails de la séance',
   "Same muscle and exercise type. The movement may differ.": "Même muscle et même type d’exercice. Le mouvement peut différer.",
   "Related muscles and exercise type. The movement may differ.": "Muscles associés et même type d’exercice. Le mouvement peut différer.",

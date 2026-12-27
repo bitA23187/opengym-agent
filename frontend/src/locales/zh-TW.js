@@ -1,4 +1,10 @@
 export default {
+  "Check automatically every 24 hours": "每 24 小時自動檢查更新",
+  "Incremental update": "增量更新",
+  "Full APK": "完整安裝包",
+  "Skip this version": "略過此版本",
+  "Preparing and verifying APK…": "正在準備並驗證安裝包…",
+  "Allow installs from openGym to update.": "請允許 openGym 安裝應用程式後再更新。",
   'View workout details': '查看訓練詳情',
   "Same muscle and exercise type. The movement may differ.": "相同肌群與動作類型。運動方式可能不同。",
   "Related muscles and exercise type. The movement may differ.": "相關肌群與相同動作類型。運動方式可能不同。",

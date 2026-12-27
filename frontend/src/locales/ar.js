@@ -1,5 +1,11 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Check automatically every 24 hours": "البحث تلقائيًا كل 24 ساعة",
+  "Incremental update": "تحديث جزئي",
+  "Full APK": "ملف APK الكامل",
+  "Skip this version": "تخطي هذا الإصدار",
+  "Preparing and verifying APK…": "جارٍ إعداد ملف APK والتحقق منه…",
+  "Allow installs from openGym to update.": "اسمح بالتثبيت من openGym لإجراء التحديث.",
   'View workout details': 'عرض تفاصيل التمرين',
   "Same muscle and exercise type. The movement may differ.": "نفس العضلة ونوع التمرين. قد تختلف الحركة.",
   "Related muscles and exercise type. The movement may differ.": "عضلات مرتبطة ونفس نوع التمرين. قد تختلف الحركة.",
