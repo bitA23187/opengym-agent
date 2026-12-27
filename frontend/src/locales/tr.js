@@ -1,5 +1,9 @@
 // Turkish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "GitHub istek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
+  "Update check timed out.": "Güncelleme kontrolü zaman aşımına uğradı.",
+  "Couldn’t reach the update service.": "Güncelleme hizmetine ulaşılamadı.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Güncellemeler Cloudflare veya GitHub üzerinden kontrol edilir. Dosyalar yüklenmeden önce doğrulanır.",
   "Check automatically every 24 hours": "24 saatte bir otomatik kontrol et",
   "Incremental update": "Artımlı güncelleme",
   "Full APK": "Tam APK",

@@ -1,5 +1,9 @@
 // Korean UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "GitHub 요청 한도에 도달했습니다. 나중에 다시 시도하세요.",
+  "Update check timed out.": "업데이트 확인 시간이 초과되었습니다.",
+  "Couldn’t reach the update service.": "업데이트 서비스에 연결할 수 없습니다.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Cloudflare 또는 GitHub에서 업데이트를 확인합니다. 설치 전에 파일을 검증합니다.",
   "Check automatically every 24 hours": "24시간마다 자동 확인",
   "Incremental update": "증분 업데이트",
   "Full APK": "전체 APK",

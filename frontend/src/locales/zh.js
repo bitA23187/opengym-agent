@@ -1,5 +1,9 @@
 // Simplified Chinese UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "GitHub 请求次数已达上限，请稍后重试。",
+  "Update check timed out.": "检查更新超时，请稍后重试。",
+  "Couldn’t reach the update service.": "无法连接更新服务，请检查网络。",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "通过 Cloudflare 或 GitHub 检查更新，安装前会校验下载文件。",
   "Check automatically every 24 hours": "每 24 小时自动检查更新",
   "Incremental update": "增量更新",
   "Full APK": "完整安装包",

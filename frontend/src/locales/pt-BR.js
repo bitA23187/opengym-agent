@@ -4,6 +4,10 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  "GitHub rate limit reached. Try again later.": "Limite de solicitações do GitHub atingido. Tente mais tarde.",
+  "Update check timed out.": "A busca por atualizações excedeu o tempo limite.",
+  "Couldn’t reach the update service.": "Não foi possível acessar o serviço de atualizações.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "A busca usa Cloudflare ou GitHub. Os arquivos são verificados antes da instalação.",
   "Check automatically every 24 hours": "Buscar atualizações a cada 24 horas",
   "Incremental update": "Atualização incremental",
   "Full APK": "APK completo",

@@ -1,6 +1,7 @@
 import { MOBILE } from './mobile.js'
 
 const REPO = 'bitA23187/opengym-agent'
+const FEED = 'https://opengym-agent-updates.pages.dev/update.json'
 const LIST = `https://api.github.com/repos/${REPO}/releases?per_page=100`
 const PACKAGE = 'ch.duartesantos.opengym'
 
@@ -40,20 +41,38 @@ export function selectUpdate(releases, installed) {
   return latest
 }
 
+async function readJSON(url, timeout) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  try {
+    const res = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller.signal })
+    if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
+      throw new Error('rate-limit')
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function loadReleases() {
+  try {
+    const feed = await readJSON(FEED, 6000)
+    // Even an up-to-date phone must reject a malformed feed and try the origin.
+    if (feed?.schema === 1 && selectUpdate([feed.release], { code: 0 })) return [feed.release]
+  } catch {
+    // Some networks cannot reach pages.dev. The GitHub API is independent.
+  }
+  return readJSON(LIST, 10000)
+}
+
 let pending
 export async function checkForUpdate(installed) {
   if (installed.id !== PACKAGE || !Number.isInteger(installed.code) || installed.code <= 0) {
     throw new Error('Unsupported Android package')
   }
-  if (!pending) {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 15000)
-    pending = fetch(LIST, { cache: 'no-store', signal: controller.signal })
-      .then(res => {
-        if (!res.ok) throw new Error(`GitHub API ${res.status}`)
-        return res.json()
-      }).finally(() => { clearTimeout(timer); pending = null })
-  }
+  pending ??= loadReleases().finally(() => { pending = null })
   return selectUpdate(await pending, installed)
 }
 

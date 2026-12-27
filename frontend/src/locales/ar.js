@@ -1,5 +1,9 @@
 // Arabic UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "بلغت حد طلبات GitHub. حاول لاحقًا.",
+  "Update check timed out.": "انتهت مهلة البحث عن تحديثات.",
+  "Couldn’t reach the update service.": "تعذر الاتصال بخدمة التحديث.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "يتم البحث عن تحديثات عبر Cloudflare أو GitHub والتحقق من الملفات قبل التثبيت.",
   "Check automatically every 24 hours": "البحث تلقائيًا كل 24 ساعة",
   "Incremental update": "تحديث جزئي",
   "Full APK": "ملف APK الكامل",

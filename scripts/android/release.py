@@ -13,11 +13,11 @@ import subprocess
 import tempfile
 from zipfile import ZipFile
 
+from update_feed import REPO, TAG, deploy
+
 HERE = Path(__file__).resolve().parent
 DELTA = HERE.parents[1] / 'frontend/android/app/src/main/java/ch/duartesantos/opengym/ApkDelta.java'
-REPO = 'bitA23187/opengym-agent'
 PACKAGE = 'ch.duartesantos.opengym'
-TAG = re.compile(r'android-v(\d+\.\d+\.\d+)-(\d+)')
 MAX_SIZE = 1024 ** 3
 
 
@@ -146,6 +146,7 @@ def main():
     if args.publish:
         print(run('gh', 'release', 'create', tag, '-R', REPO, '--verify-tag',
                   '--title', f'openGym Android {version} ({code})', '--notes-file', args.publish, *files))
+        deploy(tag)
 
 
 if __name__ == '__main__':

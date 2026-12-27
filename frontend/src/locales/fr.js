@@ -1,5 +1,9 @@
 // French UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "Limite de requêtes GitHub atteinte. Réessayez plus tard.",
+  "Update check timed out.": "La recherche de mises à jour a expiré.",
+  "Couldn’t reach the update service.": "Service de mise à jour inaccessible.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "La recherche passe par Cloudflare ou GitHub. Les téléchargements sont vérifiés avant installation.",
   "Check automatically every 24 hours": "Vérifier automatiquement toutes les 24 heures",
   "Incremental update": "Mise à jour incrémentielle",
   "Full APK": "APK complet",

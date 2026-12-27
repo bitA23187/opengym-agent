@@ -1,5 +1,9 @@
 // Russian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "Исчерпан лимит запросов GitHub. Повторите позже.",
+  "Update check timed out.": "Время проверки обновлений истекло.",
+  "Couldn’t reach the update service.": "Не удалось связаться со службой обновлений.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Проверка обновлений идёт через Cloudflare или GitHub. Файлы проверяются перед установкой.",
   "Check automatically every 24 hours": "Автоматически проверять каждые 24 часа",
   "Incremental update": "Частичное обновление",
   "Full APK": "Полный APK",

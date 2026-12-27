@@ -83,7 +83,7 @@ Keep the exact signed APK for each build. Never reuse a version code, even when
 the display version is unchanged.
 
 Settings → About & updates shows the installed Android version and build.
-Check for updates always queries GitHub. Automatic checks run on entering or
+As of build 31, Check for updates reads a static Cloudflare Pages manifest first. If it is unavailable or invalid, the client queries GitHub directly. Automatic checks run on entering or
 resuming the idle Home screen, at most once every 24 hours after success. An
 active workout, timer, or open sheet delays the check. A failed automatic check
 can retry after 15 minutes. Skipping a build affects automatic prompts on that
@@ -124,6 +124,14 @@ the signed target before calling `gh release create`. The initial release has
 only the full APK. For a locally distributed initial build, publish that same
 signed file so the next release can generate its patch.
 
+Build 31 and later use `https://opengym-agent-updates.pages.dev/update.json`.
+After creating a GitHub release, `--publish` regenerates the static manifest
+from the newest stable Android release and deploys it with Wrangler Pages
+Direct Upload (Wrangler 4 on PATH, signed in to the project account).
+No Pages Functions are used. Only metadata and static headers go to Pages.
+For a manual release or to retry a failed Pages step, run
+`python3 scripts/android/update_feed.py` without recreating the tag or release.
+Verify the live JSON tag, size and SHA-256 against GitHub.
 The public GitHub API supplies the asset sizes, SHA-256 digests and download
 URLs. The client scans the latest 100 releases for stable Android tags,
 ignoring drafts, prereleases, older date-based tags and source releases.

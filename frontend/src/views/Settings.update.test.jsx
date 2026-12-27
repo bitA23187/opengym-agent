@@ -37,7 +37,7 @@ function release(code) {
   return { tag_name, assets, body: 'Release notes <b>here</b>' }
 }
 
-let host, root, releases, github
+let host, root, releases, request
 function Sheets() {
   const sheets = useUI(s => s.sheets)
   return sheets.map(s => <div key={s.id}>{s.render(() => useUI.getState().closeSheet(s.id))}</div>)
@@ -49,8 +49,10 @@ beforeEach(() => {
   localStorage.clear()
   bindUI(useUI)
   releases = [release(31)]
-  github = vi.fn(async () => Response.json(releases))
-  vi.stubGlobal('fetch', github)
+  request = vi.fn(async url => url.includes('pages.dev')
+    ? Response.json({ schema: 1, release: releases[0] })
+    : Response.json(releases))
+  vi.stubGlobal('fetch', request)
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -78,7 +80,7 @@ describe('Android updater', () => {
     await mount(<Settings page="about" />)
     expect(host.textContent).not.toContain('Check for updates')
     expect(host.textContent.includes('Get the Android app')).toBe(!mobile)
-    expect(github).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('manual checks bypass the device preference and always refresh the release list', async () => {
@@ -87,13 +89,13 @@ describe('Android updater', () => {
     await act(async () => { host.querySelector('[role=switch]').click() })
     expect(autoEnabled()).toBe(false)
     expect(autoDue(Date.now())).toBe(false)
-    releases = []
+    releases = [release(30)]
     await click('Check for updates')
     expect(useUI.getState().toastMsg).toContain('latest version')
     releases = [release(31)]
     await click('Check for updates')
-    expect(github).toHaveBeenCalledTimes(2)
-    expect(github.mock.calls[0][0]).toBe('https://api.github.com/repos/bitA23187/opengym-agent/releases?per_page=100')
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls[0][0]).toBe('https://opengym-agent-updates.pages.dev/update.json')
     expect(host.textContent).toContain('Update to 1.4.5 (31)?')
     expect(host.textContent).toContain('Release notes <b>here</b>')
     expect(host.textContent).toContain('2.00 MB')
@@ -103,15 +105,15 @@ describe('Android updater', () => {
   it('waits for rest to finish, throttles checks and respects only the skipped build', async () => {
     useUI.setState({ timer: { left: 10 } })
     await mount(<AutoUpdate />)
-    expect(github).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
     await act(async () => { useUI.setState({ timer: null }) })
     await click('Skip this version')
     expect(skipped(31)).toBe(true)
     await resume()
-    expect(github).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledTimes(1)
     markChecked(Date.now() - 86400000)
     await resume()
-    expect(github).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenCalledTimes(2)
     expect(host.textContent).toBe('')
     releases = [release(32)]
     markChecked(Date.now() - 86400000)
@@ -147,11 +149,33 @@ describe('Android updater', () => {
     expect(useUI.getState().toastMsg).toContain('Allow installs')
   })
 
+  it('falls back to GitHub when static metadata is invalid', async () => {
+    await mount(<Settings page="about" />)
+    const bad = release(32)
+    bad.assets[0].digest = null
+    request.mockResolvedValueOnce(Response.json({ schema: 1, release: bad }))
+    await click('Check for updates')
+    expect(request.mock.calls[1][0]).toBe('https://api.github.com/repos/bitA23187/opengym-agent/releases?per_page=100')
+    expect(host.textContent).toContain('Update to 1.4.5 (31)?')
+  })
+
+  it('distinguishes GitHub rate limiting from a timeout', async () => {
+    await mount(<Settings page="about" />)
+    request.mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response(null, { status: 403, headers: { 'X-RateLimit-Remaining': '0' } }))
+    await click('Check for updates')
+    expect(useUI.getState().toastMsg).toContain('GitHub rate limit')
+    request.mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+    await click('Check for updates')
+    expect(useUI.getState().toastMsg).toContain('timed out')
+  })
+
   it('allows a manual retry after a failed network request', async () => {
     await mount(<Settings page="about" />)
-    github.mockRejectedValueOnce(new Error('offline'))
+    request.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
     await click('Check for updates')
-    expect(useUI.getState().toastMsg).toContain('Couldn’t check')
+    expect(useUI.getState().toastMsg).toContain('Couldn’t reach the update service')
     await click('Check for updates')
     expect(host.textContent).toContain('Download & Install')
   })

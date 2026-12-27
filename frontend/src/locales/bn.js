@@ -1,5 +1,9 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "GitHub অনুরোধের সীমা শেষ। পরে চেষ্টা করুন।",
+  "Update check timed out.": "আপডেট দেখার সময় শেষ হয়েছে।",
+  "Couldn’t reach the update service.": "আপডেট পরিষেবার সাথে সংযোগ করা যায়নি।",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Cloudflare বা GitHub থেকে আপডেট খোঁজা হয়। ইনস্টলের আগে ফাইল যাচাই করা হয়।",
   "Check automatically every 24 hours": "প্রতি ২৪ ঘণ্টায় স্বয়ংক্রিয়ভাবে দেখুন",
   "Incremental update": "আংশিক আপডেট",
   "Full APK": "সম্পূর্ণ APK",

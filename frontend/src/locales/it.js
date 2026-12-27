@@ -1,5 +1,9 @@
 // Italian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "Limite di richieste GitHub raggiunto. Riprova più tardi.",
+  "Update check timed out.": "Tempo scaduto durante la ricerca di aggiornamenti.",
+  "Couldn’t reach the update service.": "Servizio aggiornamenti non raggiungibile.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Gli aggiornamenti vengono cercati tramite Cloudflare o GitHub. I download vengono verificati prima dell’installazione.",
   "Check automatically every 24 hours": "Controlla automaticamente ogni 24 ore",
   "Incremental update": "Aggiornamento incrementale",
   "Full APK": "APK completo",

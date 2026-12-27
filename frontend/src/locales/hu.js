@@ -1,5 +1,9 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "Elérted a GitHub kéréskorlátját. Próbáld újra később.",
+  "Update check timed out.": "A frissítéskeresés időtúllépés miatt leállt.",
+  "Couldn’t reach the update service.": "A frissítési szolgáltatás nem érhető el.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Frissítések keresése a Cloudflare vagy a GitHub segítségével. A fájlokat telepítés előtt ellenőrizzük.",
   "Check automatically every 24 hours": "Automatikus ellenőrzés 24 óránként",
   "Incremental update": "Különbözeti frissítés",
   "Full APK": "Teljes APK",

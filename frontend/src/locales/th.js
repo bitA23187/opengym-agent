@@ -1,5 +1,9 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "คำขอ GitHub ถึงขีดจำกัดแล้ว โปรดลองอีกครั้งในภายหลัง",
+  "Update check timed out.": "หมดเวลาตรวจสอบการอัปเดต",
+  "Couldn’t reach the update service.": "ไม่สามารถติดต่อบริการอัปเดตได้",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "ตรวจสอบการอัปเดตผ่าน Cloudflare หรือ GitHub และตรวจสอบไฟล์ก่อนติดตั้ง",
   "Check automatically every 24 hours": "ตรวจสอบอัตโนมัติทุก 24 ชั่วโมง",
   "Incremental update": "อัปเดตเฉพาะส่วนที่เปลี่ยน",
   "Full APK": "APK ฉบับเต็ม",

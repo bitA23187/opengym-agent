@@ -1,4 +1,8 @@
 export default {
+  "GitHub rate limit reached. Try again later.": "已達 GitHub 請求上限，請稍後再試。",
+  "Update check timed out.": "檢查更新逾時，請稍後再試。",
+  "Couldn’t reach the update service.": "無法連上更新服務，請檢查網路。",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "透過 Cloudflare 或 GitHub 檢查更新，安裝前會驗證下載檔案。",
   "Check automatically every 24 hours": "每 24 小時自動檢查更新",
   "Incremental update": "增量更新",
   "Full APK": "完整安裝包",

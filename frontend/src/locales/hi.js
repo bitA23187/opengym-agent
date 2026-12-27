@@ -1,5 +1,9 @@
 // Hindi UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "GitHub अनुरोध सीमा पूरी हुई। बाद में फिर कोशिश करें।",
+  "Update check timed out.": "अपडेट की जाँच का समय समाप्त हुआ।",
+  "Couldn’t reach the update service.": "अपडेट सेवा से संपर्क नहीं हो सका।",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "अपडेट की जाँच Cloudflare या GitHub पर होती है। इंस्टॉल करने से पहले फ़ाइल की पुष्टि होती है।",
   "Check automatically every 24 hours": "हर 24 घंटे में अपने आप जाँचें",
   "Incremental update": "आंशिक अपडेट",
   "Full APK": "पूरा APK",

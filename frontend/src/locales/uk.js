@@ -1,5 +1,9 @@
 // Ukrainian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "GitHub rate limit reached. Try again later.": "Досягнуто ліміту запитів GitHub. Спробуйте пізніше.",
+  "Update check timed out.": "Час перевірки оновлень вичерпано.",
+  "Couldn’t reach the update service.": "Не вдалося зв’язатися зі службою оновлень.",
+  "Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.": "Оновлення перевіряються через Cloudflare або GitHub. Файли перевіряються перед встановленням.",
   "Check automatically every 24 hours": "Автоматично перевіряти кожні 24 години",
   "Incremental update": "Часткове оновлення",
   "Full APK": "Повний APK",

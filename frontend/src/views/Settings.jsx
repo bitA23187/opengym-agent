@@ -215,8 +215,12 @@ export default function Settings({ page = null, find = null, via = null }) {
       markChecked(Date.now())
       if (info) offerUpdate(info)
       else toast(t('You have the latest version.'))
-    } catch {
-      toast(t('Couldn’t check for updates. Are you online?'))
+    } catch (error) {
+      if (error.message === 'rate-limit') toast(t('GitHub rate limit reached. Try again later.'))
+      else if (error.name === 'AbortError') toast(t('Update check timed out.'))
+      else if (error.message?.startsWith('HTTP ')) toast(t('Update failed: {0}', error.message))
+      else if (error.message === 'Missing verified APK') toast(t('Checksum not available, so not installing'))
+      else toast(t('Couldn’t reach the update service.'))
     } finally {
       setChecking(false)
     }
@@ -813,7 +817,7 @@ export default function Settings({ page = null, find = null, via = null }) {
     </>,
 
     about: () => <>
-      <Section footer={MOBILE ? (android ? t('Releases are checked on GitHub. The download is verified against its checksum before the installer opens.') : null) : t('The web app updates together with your server. The Android app installs its own updates from here.')}>
+      <Section footer={MOBILE ? (android ? t('Updates are checked via Cloudflare or GitHub. Downloads are verified before installation.') : null) : t('The web app updates together with your server. The Android app installs its own updates from here.')}>
         <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={'v' + version} />
         {MOBILE
           ? android && <>
