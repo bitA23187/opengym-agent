@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest'
-import { putMeal,removeMeal,nutritionDay,mealEnergy,cleanMeal,nutritionToday,shiftNutritionDate } from './nutrition.js'
+import { putMeal,removeMeal,nutritionDay,nutritionOverview,mealEnergy,mealTotals,mealsOn,cleanMeal,nutritionToday,shiftNutritionDate } from './nutrition.js'
 import { mergeStates,stampChange } from './sync-merge.js'
 const meal={date:'2026-10-23',meal:'Lunch',protein:35,carbs:50,fat:4,alcohol:0,source:'GPT estimate'}
 const base=()=>({unit:'kg',workouts:[],routines:[],bodyweight:[],nutritionEntries:{},nutritionDays:{},_ts:1})
@@ -64,6 +64,18 @@ it('seven-day overview keeps gaps and zero distinct, and averages recorded nutri
  expect(view.averages.protein).toEqual({value:49.5,days:2})
 })
 
+it('lists the day in progress but leaves it out of the averages', async () => {
+ const {nutritionOverview}=await import('./nutrition.js'),s=base()
+ putMeal(s,'closed',{...meal,date:'2026-10-24',calories:2000,protein:100},1)
+ putMeal(s,'open',{...meal,date:'2026-10-25',calories:300,protein:10},1)
+ const view=nutritionOverview(s,'2026-10-25',7,'2026-10-25')
+ expect(view.days.at(-1).totals.calories.value).toBe(300)
+ expect(view.averages.calories).toEqual({value:2000,days:1})
+ expect(view.averages.protein).toEqual({value:100,days:1})
+ expect(view.closedDays).toBe(6)
+ expect(nutritionOverview(s,'2026-10-24',7,'2026-10-25').closedDays).toBe(7)
+})
+
 it('averages include known sums without turning unknown entries into zero',async()=>{
  const {nutritionOverview}=await import('./nutrition.js'),s=base();
  putMeal(s,'a',{...meal,calories:500},1);putMeal(s,'b',{...meal,meal:'Snack',calories:null,alcohol:null,protein:null},2);
@@ -98,4 +110,33 @@ describe('nutrition day boundary',()=>{
   expect(entry.date).toBe('2026-11-04');expect(entry.log_date).toBe('2026-11-04')
   expect(entry.eaten_at).toBe('2026-11-05T01:00:00+08:00')
  })
+})
+
+describe('meal order',()=>{
+  const date='2026-10-23',order=entries=>mealsOn({nutritionEntries:entries},date).map(e=>e.id)
+  const at=(meal,clock,day=date)=>({date,meal,calories:100,eaten_at:day+'T'+clock+':00+08:00'})
+  it('follows the time eaten, whatever the meal is called or when it was saved',()=>{
+    const entries={d:at('Dinner','18:40'),a:at('Snack','07:10'),c:at('Lunch','15:00'),b:at('Snack','10:30')}
+    expect(order(entries)).toEqual(['a','b','c','d'])
+    expect(nutritionOverview({nutritionEntries:entries},date,7).days.at(-1).meals.map(e=>e.id)).toEqual(['a','b','c','d'])
+  })
+  it('puts a meal eaten after midnight at the end of its nutrition day',()=>{
+    expect(order({night:at('Snack','00:40','2026-10-24'),dinner:at('Dinner','19:00'),early:at('Breakfast','05:20')})).toEqual(['early','dinner','night'])
+    expect(order({night:{date,meal:'Snack',calories:100,time:'01:15'},dinner:at('Dinner','19:00')})).toEqual(['dinner','night'])
+  })
+  it('gives a meal without a time the usual hour of its name',()=>{
+    const untimed=meal=>({date,meal,calories:100})
+    expect(order({s:untimed('Snack'),d:untimed('Dinner'),l:untimed('Lunch'),b:untimed('Breakfast')})).toEqual(['b','l','d','s'])
+    expect(order({l:untimed('Lunch'),late:{date,meal:'Snack',calories:100,time:'15:00'},b:at('Breakfast','09:00')})).toEqual(['b','l','late'])
+  })
+  it('keeps meals eaten at the same minute in a stable order',()=>{
+    expect(order({b:at('Lunch','12:00'),a:at('Snack','12:00')})).toEqual(['a','b'])
+  })
+})
+it('totals one meal by the same rules as a day',()=>{
+  const totals=mealTotals({...meal,id:'a',fat:null,calories:null})
+  expect(totals.protein).toEqual({value:35,known:true})
+  expect(totals.fat).toEqual({value:null,known:false})
+  expect(totals.calories).toEqual({value:null,known:false})
+  expect(mealTotals({...meal,id:'a'}).calories).toEqual({value:376,known:true})
 })

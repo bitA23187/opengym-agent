@@ -19,9 +19,8 @@ frontend/watchos/ standalone SwiftUI health sync client; shares iOS HealthSyncMo
 api/       backend — server.js (Node, no framework), deps: @simplewebauthn/server, web-push.
            coach/ is the optional AI coach; openapi.yaml documents every route.
 web/       multi-stage Dockerfile (builds frontend → nginx) + nginx.conf.template (serves app, proxies /api).
-mcp/       optional MCP server — read-only stdio bridge exposing a user's workouts/1RM/muscle
-           balance to LLM clients (Claude Desktop, Cursor…). Not part of the Docker build; only
-           runs when an LLM client spawns it.
+mcp/       archived read-only stdio bridge for existing local clients and Nix packaging.
+           New MCP tools belong in api/plugin/ (OAuth over HTTP).
 media/     exercise img/gif, gitignored, fetched at runtime by the `media` compose service.
 website/   static project site (plain HTML/CSS/JS), deployed separately.
 kubernetes/ example manifests (docs/SELF_HOSTING_KUBERNETES.md).
@@ -109,7 +108,7 @@ gated by env vars: `ADMIN_UIDS` (admin dashboard), `INVITE_ONLY` (signup needs a
 `data/audit.log` (JSONL) for sign-in/admin events. Web Push (`web-push`, VAPID keys
 auto-generated into `data/vapid.json`) drives rest-timer-over and day-reminder notifications.
 
-### MCP server (`mcp/src`)
+### Archived stdio bridge (`mcp/src`)
 
 Read-only stdio MCP bridge (`@modelcontextprotocol/sdk`) that lets an LLM client read a single
 user's routines/workouts/body-weight/1RM/muscle-balance directly from the same `DATA_DIR` the API
@@ -148,3 +147,4 @@ output), `api`, `web` (multi-stage build of `frontend/` served by nginx, which a
 `artifacts/`, root `OPERATIONS.md`, `DEPLOYMENT_REVIEW.md` and `plugin.zip` are local-only
 and ignored. Keep rollback records and native acceptance evidence on disk. The maintained
 build/deployment guide is `docs/OPERATIONS.md`. Plugin tests: `npm test --prefix api/plugin`.
+Coding and Chinese communication rules for agent sessions live in `AGENTS.md`.

@@ -22,14 +22,17 @@ catalogue/ The exercise catalogue: one JSON file per exercise, translations in i
 
 ## Running for development
 
+Install the API's dependencies before running the frontend suite, which starts the API for the sync integration tests.
+
 ```bash
 cp .env.example .env
 docker compose up -d --build      # api + web on :8080
 
 cd frontend && npm install && npm run dev   # hot reload, proxies /api to :3000
-cd frontend && npm test                     # training logic, locales, components
-cd api && npm test
-cd mcp && npm test
+npm ci --prefix api --omit=optional
+npm test --prefix frontend                  # training logic, locales, components, sync
+npm test --prefix api
+npm test --prefix mcp
 ```
 
 ## Guidelines

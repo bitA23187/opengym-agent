@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { useStore } from '../store/useStore.js'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parseHTML } from 'linkedom'
@@ -8,26 +10,14 @@ import Workout from './Workout.jsx'
 // value by exactly one step. The bug was a stale closure — in a superset both ExerciseBlock
 // instances share the same store subscription, so updating one member's field re-renders the
 // partner and replaces the render-time `s` snapshot the button handler had closed over. The
-// fix reads the current value from the store at call time. The mocked `update` below clones the
-// whole state on every write (structuredClone), which is exactly what invalidates those
-// snapshots, so this environment reproduces the original two-taps-per-increment behaviour.
+// fix reads the current value from the store at call time.
 const mocks = vi.hoisted(() => {
   const state = {
-    S: null,
     startRest: vi.fn(),
     stopRest: vi.fn(),
     stopWork: vi.fn(),
     toast: vi.fn(),
   }
-  state.storeSnapshot = () => ({
-    S: state.S,
-    user: null,
-    update: mut => {
-      const next = structuredClone(state.S)
-      mut(next)
-      state.S = next
-    },
-  })
   state.uiSnapshot = () => ({
     timer: null,
     work: null,
@@ -41,11 +31,6 @@ const mocks = vi.hoisted(() => {
   return state
 })
 
-vi.mock('../store/useStore.js', () => {
-  const useStore = selector => selector(mocks.storeSnapshot())
-  useStore.getState = mocks.storeSnapshot
-  return { useStore }
-})
 vi.mock('../store/useUI.js', () => {
   const useUI = selector => selector ? selector(mocks.uiSnapshot()) : mocks.uiSnapshot()
   useUI.getState = mocks.uiSnapshot
@@ -89,7 +74,7 @@ function exercise(id, sets, extra = {}) {
 function workout(entries, cur = 0) {
   return {
     unit: 'kg', restSec: 90, sound: false, effort: 'none', gifSize: 'full',
-    workouts: [], exWeights: {}, routines: [],
+    workouts: [], exWeights: {}, routines: [], week: {}, dayPlan: {},
     active: { id: 'active', name: 'Test workout', start: Date.now(), cur, entries },
   }
 }
@@ -108,7 +93,7 @@ function installDom() {
 }
 
 async function mount(entries, cur = 0) {
-  mocks.S = workout(entries, cur)
+  useStore.setState({ S: workout(entries, cur) })
   installDom()
   await act(async () => { root.render(React.createElement(Workout)) })
 }
@@ -156,9 +141,12 @@ describe('superset stepper — one tap moves one step', () => {
       exercise('row', [false], { sg: 'group' }),
     ])
 
+    const history = useStore.getState().S.workouts
     await tap(stepperButton(0, 0, 0, 'Increase'))
 
-    expect(mocks.S.active.entries[0].sets[0].w).toBe(62.5)
+    expect(useStore.getState().S.workouts).toBe(history)
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).active.entries[0].sets[0].w).toBe(62.5)
+    expect(useStore.getState().S.active.entries[0].sets[0].w).toBe(62.5)
   })
 
   // Reps step by 1 and do not cascade, so they isolate the stepper from weight's carry-through.
@@ -174,7 +162,7 @@ describe('superset stepper — one tap moves one step', () => {
     await tap(stepperButton(0, 0, 1, 'Increase'))
     await tap(stepperButton(0, 0, 1, 'Increase'))
 
-    expect(mocks.S.active.entries[0].sets[0].r).toBe(8)
+    expect(useStore.getState().S.active.entries[0].sets[0].r).toBe(8)
   })
 
   // The partner exercise shares the subscription that gets replaced on every write. Tapping its
@@ -189,8 +177,8 @@ describe('superset stepper — one tap moves one step', () => {
     await tap(stepperButton(0, 0, 1, 'Increase'))
     await tap(stepperButton(1, 0, 1, 'Increase'))
 
-    expect(mocks.S.active.entries[0].sets[0].r).toBe(6)
-    expect(mocks.S.active.entries[1].sets[0].r).toBe(6)
+    expect(useStore.getState().S.active.entries[0].sets[0].r).toBe(6)
+    expect(useStore.getState().S.active.entries[1].sets[0].r).toBe(6)
   })
 
   // Decrement walks the same path and must not undershoot or need a double tap either.
@@ -202,6 +190,6 @@ describe('superset stepper — one tap moves one step', () => {
 
     await tap(stepperButton(0, 0, 0, 'Decrease'))
 
-    expect(mocks.S.active.entries[0].sets[0].w).toBe(57.5)
+    expect(useStore.getState().S.active.entries[0].sets[0].w).toBe(57.5)
   })
 })

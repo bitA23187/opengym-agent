@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rest_countdown_channel_name">休息倒计时</string>
+    <string name="rest_channel_name">休息计时器</string>
+    <string name="rest_quiet_channel_name">休息计时器（无振动）</string>
+    <string name="rest_channel_desc">在通知栏显示组间休息倒计时；仅当系统允许时在锁屏显示。</string>
+    <string name="rest_over_default">休息结束，准备下一组！</string>
+</resources>

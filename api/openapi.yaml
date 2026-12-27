@@ -559,7 +559,7 @@ paths:
       summary: List missing heart-rate workout dates for the signed-in account
       responses:
         '200':
-          description: Minimal workouts array (date and workout_id), pending count and skippedAmbiguous count. Same-day multiple OpenGym records are excluded. Maximum 5000 candidates; no stored health data returned.
+          description: Minimal workouts array (one date and representative missing workout_id per day) and pending date count. skippedAmbiguous is retained for older clients. Maximum 5000 dates. No stored health data returned.
           content:
             application/json:
               schema: { type: object }
@@ -617,7 +617,7 @@ paths:
                 client: { type: string, description: opengym-healthkit labels a native HealthKit upload; other values retain the legacy source label. }
                 batch:
                   oneOf: [{type: boolean}, {type: string, enum: ['true', 'false']}]
-                  description: Fill missing records only. Requires workout_id and Apple metadata. Empty Health results, no matching Apple session, already-imported records and multiple OpenGym records on one date return a skipped reason without writing.
+                  description: Requires workout_id and Apple metadata. Prefer known training times. With one OpenGym record without known training times and one Apple session, match by local date. With multiple Apple sessions and only the ChatGPT save time, require a unique session ending in the two hours before the save time and no session still ongoing at the save time. When automatic matching is unsafe, validated Apple windows and their samples are staged for manual linking.
                 workout_id: { type: string }
                 apple_workout_id: { oneOf: [{type: string}, {type: array, items: {type: string}, maxItems: 5000}], description: Identifier list from Actions. Newline text or aligned array. Requires workout_id and both date columns. }
                 started_at: { oneOf: [{type: string}, {type: array, items: {type: string}, maxItems: 5000}], description: Aligned ISO 8601 start timestamps with timezone. Newline text or array. }
@@ -642,7 +642,7 @@ paths:
                 - required: [samples]
       responses:
         '200':
-          description: Saved count, added sample count, unmatched and ambiguous counts. Check storedWorkouts; ok alone does not imply a match.
+          description: Saved count, added sample count, unmatched and ambiguous counts. Check storedWorkouts; ok alone does not imply a match. Batch responses with skipped=no_apple_workout can include matchCode (workout_date_mismatch, no_matching_apple_workout, or ambiguous_apple_workout for native clients).
           content:
             application/json:
               schema: { type: object }
@@ -666,6 +666,8 @@ paths:
           description: |
             Samples with epoch milliseconds, legacy summary, canonical server metrics,
             interpretation, source, importedAt, hasStoredData and timeChanged; no-store.
+            Unlinked workouts can include options with an opaque id and Apple start/end
+            timestamps. Manually linked workouts include manualLinkId for undo.
             Metrics include sample/time means, sample median/P95, duration, estimated
             time coverage, gaps, five-minute curve bins and optional set-log events.
             New imports precompute a versioned source-bound cache. Old records use
@@ -685,6 +687,37 @@ paths:
         '200': { description: Deleted. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Account-owned workout not found. }
+  /api/heart-rate/link:
+    post:
+      tags: [data]
+      operationId: linkWorkoutHeartRate
+      summary: Link a synced Apple workout or undo a manual link
+      description: Uses the signed-in account. A staged session can be linked to one workout. Undo preserves the uploaded samples and the workout's existing start and end.
+      parameters:
+        - in: query
+          name: workout_id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [session_id]
+                  properties:
+                    session_id: { type: string, description: Opaque option id from the workout heart-rate response. }
+                - type: object
+                  required: [unlink_id]
+                  properties:
+                    unlink_id: { type: string, description: Current manualLinkId from the workout heart-rate response. }
+      responses:
+        '200': { description: Link or undo applied. }
+        '400': { description: Invalid link request. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Account-owned workout not found. }
+        '409': { description: The session is unavailable or the current link has changed. }
   /api/heart-rate/export:
     get:
       tags: [data]
@@ -789,6 +822,13 @@ paths:
                     description: >-
                       When false, the client hides "continue without account".
                       Guest mode is purely client-side and never calls this API.
+                  signed_in:
+                    type: boolean
+                    description: >-
+                      Whether this request carried a session `GET /api/me` would accept (cookie
+                      or Bearer). The cookie is HttpOnly, so this is how the app learns that
+                      nobody is signed in without asking `GET /api/me` and logging its 401.
+                      Since v1.4.5; absent on an older server, where the app asks as before.
                   coach:
                     description: >-
                       Present for a signed-in caller and absent otherwise; `null` when this
@@ -825,6 +865,12 @@ paths:
                       always wins; a tag the app has no translation for is ignored.
                   media:
                     $ref: '#/components/schemas/MediaConfig'
+                  weekly_digest:
+                    type: boolean
+                    const: true
+                    description: >-
+                      Present (and true) only when the instance runs with PLUGIN_ENABLED=1;
+                      the client then offers the weekly summary push (`reminder.digest`).
               examples:
                 anonymous: { value: { invite_only: true, allow_guest: false } }
                 signedInNoCoach: { value: { invite_only: true, allow_guest: false, coach: null } }
@@ -846,6 +892,10 @@ paths:
         past half of `SESSION_DAYS` also receives a fresh `token` to use from now on; it carries
         the account's current session version, so "sign out everywhere" revokes it like the old
         one. Cookie sessions never get one.
+
+        Without a session the answer is `401`, on every version. The web app reads
+        `signed_in` in `GET /api/config` first and does not ask here when that is `false`,
+        so a guest's start logs no failed request.
       responses:
         '200':
           description: A valid session.
@@ -2135,10 +2185,10 @@ paths:
                     directory went back in time and the number was reached again) answers 409.
                 capabilities:
                   type: array
-                  items: { type: string, enum: [structured_training_v1, food_items_v1] }
+                  items: { type: string, enum: [structured_training_v1, food_items_v1, added_sugar_v1] }
                   description: >-
-                    Declares support for editing structured activity fields and food-item
-                    snapshots. Legacy clients can roundtrip opaque records, but writes that
+                    Declares support for editing structured activity fields, food-item
+                    snapshots and added sugars. Legacy clients can roundtrip opaque records, but writes that
                     would erase or reinterpret these fields are refused with 426.
                 stamped:
                   type: boolean
@@ -2273,6 +2323,10 @@ paths:
         names the SHA-256 of the bytes, and the file is stored only if they hash to it.
         Idempotent: uploading a file the server already has answers 200 with `existed: true`.
 
+        Optional header `X-OpenGym-Account`: the account id the upload is meant for. When it is
+        not the session's account (the browser signed in as someone else meanwhile) the upload
+        is refused with 409 `account-mismatch` and nothing is stored.
+
         What is stored is decided by the file's first bytes, not by the declared type. The
         declared type only has to be in the same category, a still (JPEG, PNG, WebP, GIF) or a
         video (MP4, MOV, WebM): a JPEG declared as a GIF is stored as the JPEG it is, a video
@@ -2387,6 +2441,9 @@ paths:
         same call moves a guest's files into a new account, a phone's into its pairing, a
         backup's into the server, and re-sends a file the sweep removed while a device still
         had it. Answered from the caller's own folder only.
+
+        Takes the same optional `X-OpenGym-Account` header as the upload: another account than
+        the session's answers 409 `account-mismatch`.
       requestBody:
         required: true
         content:
@@ -3205,6 +3262,10 @@ paths:
         What the Coach screen polls. Also the only place a proposal past its 14-day
         expiry is retired. A phone that stays closed never polls, so nothing else
         would notice.
+
+        On an instance with no Coach the answer is `503` with `code: off`, on every
+        version. The app does not poll there: the `coach` key of `GET /api/config`
+        already says there is none.
       responses:
         '200':
           description: This profile's Coach state.
@@ -4079,6 +4140,12 @@ components:
             tz:
               oneOf: [{ type: string }, { type: 'null' }]
               description: IANA zone ("Europe/Zurich"); the user's own clock.
+            digest:
+              type: boolean
+              description: >-
+                Weekly summary push, between 9:00 and 12:00 on the first day of the
+                user's week. Independent of `on`; sent only by an instance whose
+                `GET /api/config` has `weekly_digest`.
         restSec: { type: number, description: Default rest-timer seconds. }
         effort:
           oneOf: [{ type: string, enum: [none, rir, rpe] }, { type: 'null' }]

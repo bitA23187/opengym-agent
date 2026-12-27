@@ -4,7 +4,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { exerciseNameFor } from '../lib/i18n.js'
-import { fmtNum } from '../lib/format.js'
+import { fmtNum, fmtDate } from '../lib/format.js'
 import { dateLocale } from '../lib/i18n-core.js'
 
 // A bodyweight ratio to two decimals whatever the weight decimals are set to: 1.25 is not 1.3.
@@ -23,14 +23,6 @@ function LevelBar({ level }) {
   </div>
 }
 
-function SexHint({ S }) {
-  if (sexOf(S)) return <div className="small dim slevel-src">{t('Against published strength standards, worked out on this device.')}</div>
-  return <div className="small dim slevel-src">
-    {t('Using the men’s table for now. Add your sex and year of birth for a fairer read.')}{' '}
-    <button type="button" className="slevel-about" onClick={aboutYouSheet}>{t('About you')}</button>
-  </div>
-}
-
 /** Exercise details: this lift's level, hidden when it has no standard, no estimate or no weigh-in. */
 export function StrengthLevelBlock({ exId }) {
   const S = useStore(s => s.S)
@@ -44,10 +36,10 @@ export function StrengthLevelBlock({ exId }) {
       <div className="small muted">{t('{0} × body weight', fmtRatio(lv.ratio))}</div>
     </div>
     <LevelBar level={lv.level} />
-    <div className="small muted">{lv.next
-      ? t('{0} from an estimated 1RM of {1}', t(LEVEL_NAME[lv.next.name]), weightOf(lv, lv.next.weight, S.unit))
-      : t('Top of the table. Take a bow.')}</div>
-    <SexHint S={S} />
+    {lv.d && <div className="small dim slevel-from" data-strength-from>
+      {t('Graded from {0} on {1}, at {2} body weight.', weightOf(lv, lv.w, S.unit) + ' × ' + lv.r, fmtDate(lv.d, true), fmtNum(lv.bw) + ' ' + S.unit)}
+    </div>}
+    {lv.next && <div className="small muted">{t('{0} from an estimated 1RM of {1}', t(LEVEL_NAME[lv.next.name]), weightOf(lv, lv.next.weight, S.unit))}</div>}
   </div>
 }
 
@@ -63,11 +55,10 @@ export function StrengthLevelsCard({ S }) {
     {rows.map(lv => <div key={lv.lift} className="slevel-row">
       <div className="row between" style={{ gap: 8 }}>
         <span className="slevel-ex">{EXIDX[lv.id] ? exerciseNameFor(EXIDX[lv.id]) : lv.id}</span>
-        <span className="small"><b>{t(LEVEL_NAME[lv.name])}</b> · {t('{0} × body weight', fmtRatio(lv.ratio))}</span>
+        <span className="small slevel-ratio"><b>{t(LEVEL_NAME[lv.name])}</b> · {t('{0} × body weight', fmtRatio(lv.ratio))}</span>
       </div>
       <LevelBar level={lv.level} />
     </div>)}
-    <SexHint S={S} />
   </div>
 }
 

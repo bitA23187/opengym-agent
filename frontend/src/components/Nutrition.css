@@ -1,0 +1,168 @@
+/* Nutrition cards on Home and Stats, the nutrition page and the food library.
+   This file can load before or after index.css, so overrides of .card h2, .chip and .btn carry an extra class. */
+
+:root{
+  --nutrition-chart:var(--acc);
+  --nutrition-protein:var(--blue);--nutrition-carbs:var(--orange);--nutrition-fat:var(--purple);
+  --nutrition-excess:color-mix(in srgb,var(--red) 78%,var(--label));
+  --nutrition-excess-stripe:color-mix(in srgb,var(--nutrition-excess) 78%,var(--surface-3));
+}
+:root[data-theme="light"]{
+  --nutrition-chart:var(--acc-2);
+  --nutrition-carbs:color-mix(in srgb,var(--orange) 75%,var(--label));
+  --nutrition-fat:color-mix(in srgb,var(--purple) 85%,var(--label));
+  --nutrition-excess:color-mix(in srgb,var(--red) 70%,var(--label));
+}
+/* Home: the bars of the meals in three tones of the accent, so the card keeps one set of hues.
+   Neighbouring tones and the palest one against the card were checked in both themes. */
+.meals.is-tonal{
+  --nutrition-protein:var(--acc);
+  --nutrition-carbs:color-mix(in srgb,var(--acc) 72%,var(--surface));
+  --nutrition-fat:color-mix(in srgb,var(--acc) 50%,var(--surface));
+}
+:root[data-theme="light"] .meals.is-tonal{
+  --nutrition-protein:color-mix(in srgb,var(--acc-2) 60%,black);
+  --nutrition-carbs:color-mix(in srgb,var(--acc-2) 80%,var(--acc));
+  --nutrition-fat:color-mix(in srgb,var(--acc) 90%,white);
+}
+.nutrition-calories{--nutrient-color:var(--nutrition-chart)}
+.nutrition-protein{--nutrient-color:var(--nutrition-protein)}
+.nutrition-carbs{--nutrient-color:var(--nutrition-carbs)}
+.nutrition-fat{--nutrient-color:var(--nutrition-fat)}
+.nutrition-alcohol{--nutrient-color:var(--label-3)}
+
+/* ---- totals ---- */
+.nutrition-energy{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px}
+.nutrition-energy-number strong{font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.026em}
+.nutrition-energy-number>span{font-size:15px;color:var(--label-2)}
+.nutrition-energy-left,.nutrition-coverage{font-size:13px;color:var(--label-2)}
+.nutrition-energy-left[data-over]{color:var(--nutrition-excess)}
+.nutrition-coverage{flex:1 1 auto;line-height:1.4;text-align:end}
+.nutrition-none{margin:0}
+
+.nutrition-goal-progress{position:relative;height:4px;margin-top:6px;border-radius:3px;overflow:hidden;background:var(--surface-3)}
+.nutrition-calories.nutrition-goal-progress{height:6px;margin-top:8px}
+.nutrition-progress{display:block;width:100%;height:100%;appearance:none;-webkit-appearance:none;border:0;background:none;color:var(--nutrient-color)}
+.nutrition-progress::-webkit-progress-bar{background:none}
+.nutrition-progress::-webkit-progress-value{background:var(--nutrient-color);border-radius:3px}
+.nutrition-progress::-moz-progress-bar{background:var(--nutrient-color);border-radius:3px}
+.nutrition-excess{position:absolute;background:repeating-linear-gradient(135deg,var(--nutrition-excess) 0 3px,var(--nutrition-excess-stripe) 3px 5px)}
+.nutrition-goal-progress .nutrition-excess{inset-block:0;inset-inline-end:0;border-inline-start:2px solid var(--surface)}
+
+.nutrition-macros,.macro-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0 0;font-size:12px;color:var(--label-2)}
+.nutrition-macros dt,.macro-figures dt{overflow-wrap:anywhere}
+.nutrition-macros dd,.macro-figures dd{margin:2px 0 0}
+.nutrition-macros strong,.macro-figures strong{font-size:17px;font-weight:600;letter-spacing:-.02em;color:var(--label)}
+.macro-figures{gap:12px;margin-top:12px}
+
+.nutrition-extras{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px;font-size:12px;color:var(--label-2)}
+.nutrition-extras strong{font-weight:600;color:var(--label)}
+.nutrition-extras .nutrition-alcohol strong{color:var(--orange)}
+.nutrition-extras [data-over] strong{color:var(--nutrition-excess)}
+
+/* ---- seven days as columns ---- */
+.nutrition-trend{--nutrition-plot:64px;position:relative;margin-top:16px}
+.nutrition-trend.is-selectable{--nutrition-plot:44px}
+.nutrition-trend-values,.nutrition-trend-plot,.nutrition-trend-dates,.nutrition-trend-picks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;text-align:center;color:var(--label-2);font-size:11px}
+.nutrition-trend-values{margin-bottom:4px;white-space:nowrap}
+.nutrition-trend-plot{position:relative;height:var(--nutrition-plot);border-bottom:var(--hair) solid var(--sep)}
+.nutrition-trend-day{display:flex;align-items:flex-end;justify-content:center;height:100%;min-height:0}
+.nutrition-trend-bar{position:relative;overflow:hidden;width:100%;max-width:32px;min-height:2px;border-radius:4px 4px 0 0;background:var(--nutrition-chart);transition:opacity var(--fast)}
+.nutrition-trend-bar .nutrition-excess{top:0;inset-inline:0}
+/* Today is the resting state; the week steps back only while the card shows another day. */
+.nutrition-trend.has-pick .nutrition-trend-bar:not(.is-selected){opacity:.4}
+.nutrition-trend-missing{width:5px;height:5px;margin-bottom:4px;border:1px solid var(--label-3);border-radius:50%}
+.nutrition-trend-goal{position:absolute;z-index:1;inset-inline:0;bottom:calc(var(--nutrition-goal-position) * 100%);border-top:1px dashed var(--label-2);opacity:.65;pointer-events:none}
+.nutrition-trend-dates{margin-top:6px}
+.nutrition-trend :is(.nutrition-trend-values,.nutrition-trend-dates) .is-selected{color:var(--label);font-weight:600}
+.nutrition-trend-picks{position:absolute;inset:-4px 0}
+.nutrition-trend-picks>button{border-radius:8px}
+.nutrition-trend-reference{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px}
+.nutrition-trend-reference::before{content:"";flex:none;width:20px;border-top:1px dashed var(--label-2)}
+
+/* ---- meals ---- */
+/* A bar split into macronutrients. Without them it is one neutral piece. */
+.macro-bar{display:flex;gap:2px;border-radius:4px;overflow:hidden}
+.macro-bar:empty{background:var(--label-3)}
+.macro-bar>span{background:var(--nutrient-color)}
+.macro-key{display:flex;align-items:center;gap:6px}
+.macro-key::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--nutrient-color)}
+
+.meals{margin-top:14px;padding-top:8px;border-top:var(--hair) solid var(--sep)}
+.meals-key{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 14px;margin-top:4px;font-size:11px;color:var(--label-2)}
+.meals-key .macro-key{gap:5px}
+/* The rows share the columns of the list, so every bar starts at the same edge. */
+.meal-bars{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;margin:0;padding:0;list-style:none}
+.meal-bars>li,.meal-row{display:grid;grid-column:1/-1;grid-template-columns:auto minmax(0,1fr);grid-template-columns:subgrid}
+.meal-row{align-items:center;min-height:28px;font-size:13px;text-align:start}
+.meal-row:active{opacity:.6}
+.meal-time{font-size:12px;color:var(--label-2)}
+/* The energy stands at the end of the bar. The padding is its room: the longest bar ends before it. */
+.meal-bar{display:flex;align-items:center;gap:8px;padding-inline-end:6ch}
+.meal-bar .macro-bar{flex:none;gap:1px;height:6px;min-width:6px;border-radius:3px}
+.meal-energy{flex:none;font-weight:600}
+.meal-eaten{grid-column:1/-1;margin-top:4px;font-size:12px;line-height:1.5;overflow-wrap:anywhere;color:var(--label-2)}
+.meal-row:has(.meal-eaten){padding-block:9px}
+
+.meal-details .macro-bar{height:12px;margin-top:10px}
+.meal-details h3{margin-bottom:6px}
+.meal-details h3 .meal-time{font-size:13px;font-weight:400;letter-spacing:0}
+.meal-description{margin:14px 0 0;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--label-2)}
+.meal-table{width:100%;margin-top:18px;table-layout:fixed;border-collapse:collapse;font-size:14px}
+.meal-table :is(th,td){padding:9px 0;text-align:end;font-weight:400;vertical-align:top}
+.meal-table :is(th,td):first-child{width:42%;padding-inline-end:8px;text-align:start;overflow-wrap:anywhere}
+.meal-table thead th{padding-block:0 4px;font-size:11px;color:var(--label-3)}
+.meal-table tbody tr{border-top:var(--hair) solid var(--sep)}
+.meal-table th small{display:block;margin-top:2px;font-size:12px;color:var(--label-2)}
+.meal-table td:nth-child(n+3){color:var(--label-2)}
+.meal-more{margin-top:10px;font-size:13px;color:var(--label-2)}
+.meal-more .meal-description{margin:0 0 6px}
+.meal-facts{margin:0}
+.meal-facts>div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}
+.meal-facts dd{margin:0;color:var(--label)}
+.meal-actions{display:flex;gap:10px;margin-top:10px}
+
+:is(.meal-more,.nutrition-weekly) summary{display:flex;align-items:center;gap:6px;width:fit-content;min-height:40px;cursor:pointer;list-style:none}
+:is(.meal-more,.nutrition-weekly) summary::-webkit-details-marker{display:none}
+:is(.meal-more,.nutrition-weekly)[open] summary .icn{transform:rotate(180deg)}
+
+/* ---- nutrition page ---- */
+.nutrition-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.card .nutrition-section-head h2{margin:0}
+.nutrition-section-head>.btn{flex:none;width:auto;white-space:nowrap}
+.nutrition-page .hdr{align-items:center}
+.nutrition-date-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;margin:-6px -6px 10px}
+.nutrition-date-nav>.btn.ghost,.nutrition-date-nav>.btn{width:44px;min-height:44px;padding:0;justify-content:center}
+.nutrition-date-nav>.btn:disabled{opacity:.3;cursor:default}
+.nutrition-date-nav .date-picker{justify-content:center}
+.nutrition-metric.chips{margin-inline:-4px}
+.nutrition-metric .chip:not(.on){background:var(--surface-2)}
+.nutrition-trend-summary{margin-top:14px;align-items:flex-end}
+
+.nutrition-weekly{margin-top:8px;font-size:13px;color:var(--label-2)}
+.nutrition-week-list{max-height:300px;overflow-y:auto}
+.nutrition-week-row{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:9px 0;border-top:var(--hair) solid var(--sep);color:var(--label)}
+.nutrition-week-row strong{font-weight:600}
+.nutrition-week-row small{font-weight:400;color:var(--label-2)}
+.nutrition-goals{margin:0}
+.nutrition-goals>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:var(--hair) solid var(--sep);font-size:15px}
+.nutrition-goals>div:first-child{border-top:0;padding-top:0}
+.nutrition-goals>div:last-child{padding-bottom:0}
+.nutrition-goals small{display:block;font-size:12px;color:var(--label-2)}
+.nutrition-goals dd{flex:none;margin:0;font-size:13px;color:var(--label-2)}
+.nutrition-goals dd strong{font-size:15px;font-weight:600;color:var(--label)}
+
+/* ---- food library ---- */
+.food-library-row{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:11px 0;border-top:var(--hair) solid var(--sep);text-align:start}
+.food-library-row:active{opacity:.6}
+.food-library-info{flex:1;min-width:0}
+.food-library-name{display:block;font-size:15px;overflow-wrap:anywhere}
+.food-library-name small{margin-inline-start:6px;font-size:12px;color:var(--label-2)}
+.food-library-nutrients{display:block;margin-top:2px;font-size:12px;color:var(--label-2)}
+.food-library-energy{flex:none;text-align:end;font-size:12px;color:var(--label-2)}
+.food-library-energy strong{font-size:15px;font-weight:600;color:var(--label)}
+.food-library-energy small{display:block;font-size:11px}
+.nutrition-page .searchf .field{background:var(--surface-2)}
+.food-library-tabs{margin-block:10px 4px}
+.nutrition-empty{padding:18px 0 4px}
+.nutrition-empty p{margin-top:4px;font-size:13px;line-height:1.5;color:var(--label-2)}

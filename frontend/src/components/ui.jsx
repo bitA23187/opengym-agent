@@ -313,10 +313,16 @@ export function Section({ title, footer, children, className = '' }) {
   )
 }
 
-export function Row({ icon, iconTint, title, subtitle, value, accessory = 'none', onClick, danger, children, className = '' }) {
+/** How long a value may be and still sit beside a row's title and subtitle on a phone. */
+export const VALUE_BESIDE_MAX = 14
+
+export function Row({ icon, iconTint, title, subtitle, value, accessory = 'none', onClick, disabled, danger, children, className = '' }) {
   const Tag = onClick ? 'button' : 'div'
+  // A worded value on a row that also has a subtitle leaves the title too narrow on a phone;
+  // it moves under the subtitle there instead (index.css .lrow-vlong).
+  const vlong = icon && subtitle && !children && typeof value === 'string' && value.length > VALUE_BESIDE_MAX
   return (
-    <Tag className={'lrow' + (onClick ? ' tap' : '') + (danger ? ' danger' : '') + ' ' + className} onClick={onClick}>
+    <Tag className={'lrow' + (onClick ? ' tap' : '') + (danger ? ' danger' : '') + (vlong ? ' lrow-vlong' : '') + ' ' + className} onClick={onClick} disabled={onClick ? disabled : undefined}>
       {icon && <span className="lrow-i" style={iconTint ? { '--tint': iconTint } : null}><Icon name={icon} /></span>}
       <span className="lrow-m">
         <span className="lrow-t">{title}</span>

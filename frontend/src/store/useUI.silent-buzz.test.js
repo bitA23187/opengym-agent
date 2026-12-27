@@ -71,7 +71,7 @@ describe('vibrate on silent', () => {
     withSettings({ sound: true, restSound: 'soft' })
     useUI.getState().startRest(2)
     await vi.advanceTimersByTimeAsync(3000)
-    expect(toneNative).toHaveBeenCalledWith('soft')
+    expect(toneNative).toHaveBeenCalledWith('soft', expect.any(Number))
   })
 
   it('the end of a rest seen on screen buzzes through alertBuzz', async () => {

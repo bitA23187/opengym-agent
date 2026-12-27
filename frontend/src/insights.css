@@ -23,7 +23,7 @@
 .wsets-band{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--green) 22%,transparent)}
 .wsets-fill{position:absolute;top:2px;bottom:2px;inset-inline-start:0;border-radius:3px;opacity:.9}
 .wsets-st{font-size:12px}
-.wsets-home{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;padding:8px 0 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--label-2);font:inherit;font-size:13px;text-align:start;cursor:pointer}
+.wsets-home{display:flex;align-items:center;gap:8px;width:100%;color:var(--label-2);font-size:13px;text-align:start}
 .wsets-home .icn:first-child{color:var(--green);flex:none}
 .wsets-home span{flex:1;min-width:0}
 .wsets-edit{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--sep)}
@@ -45,10 +45,14 @@
 .slevel-row{padding:7px 0;border-top:1px solid var(--sep)}
 .slevel-row:first-of-type{border-top:0}
 .slevel-ex{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slevel-src{margin-top:6px}
-.slevel-about{padding:0;border:0;background:none;color:var(--acc);font:inherit;cursor:pointer;text-decoration:underline}
+.slevel-ratio{flex:none}
 
-/* Your week / Your month (components/Recap.jsx): four tiles in the sheet. */
+/* Your week / Your month (components/Recap.jsx): training tiles in the sheet, intake tiles when meals were logged. */
+.lbl2{font-size:13px;line-height:1.4;color:var(--label-2)}
+.card .ttl{font-weight:600}
+.recap-card .ss{margin-top:3px;font-size:13px;line-height:1.4;color:var(--label-2)}
+.recap-notes{margin:4px 0 16px}
+.recap-notes p+p{margin-top:4px}
 .recap-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .recap-tile{padding:12px;border-radius:14px;background:var(--surface-2);min-width:0}
 .recap-v{font-size:24px;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -91,9 +95,13 @@
 .bw-day{padding:10px 2px 2px}
 
 /* Stats sections follow the upstream index while keeping health and nutrition cards. */
-.stats-index{position:sticky;top:calc(var(--sat,0px) + 6px);z-index:10;padding:6px 0 12px;background:var(--bg);margin-bottom:12px}
+/* Pinned, the index covers the status bar and the page margins too, so nothing scrolls past above
+   it. At rest that cover would lie over the page title, which therefore sits one level higher. */
+.stats-index{position:sticky;top:calc(var(--sat) + var(--conn));z-index:10;padding:8px 0;margin-bottom:12px}
+.stats-index::before{content:"";position:absolute;z-index:-1;inset:calc(-1 * (var(--sat) + var(--conn))) calc(-1 * var(--pad)) 0;background:var(--bg)}
+.hdr:has(+ .stats-index){position:relative;z-index:11}
 .stats-index .seg{width:100%}
-.stats-sect{scroll-margin-top:calc(var(--sat,0px) + 80px)}
+.stats-sect{scroll-margin-top:calc(var(--sat) + var(--conn) + 52px)}
 .stats-section-title{margin:24px 0 12px}
 .stats-sect>.card,.stats-sect>.list{margin-bottom:16px}
 @media(max-width:360px){.stats-index .seg button{padding-inline:8px}}

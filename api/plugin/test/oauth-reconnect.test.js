@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createOAuth, PREFIX } from '../oauth.js';
-import { openStore, hash, random } from '../store.js';
+import { openStore, hash, isCurrent, random } from '../store.js';
 
 const origin='https://gym.test',client={client_id:'https://chatgpt.com/oauth/client.json'};
 const redirectUri='https://chatgpt.com/connector_platform_oauth_redirect',verifier='a'.repeat(43);
@@ -34,9 +34,41 @@ function fixture(t) {
     return {approved,page,fields,oauthClient,callback,code:callback&&new URL(callback).searchParams.get('code')};
   }
   const exchange=(c,v=verifier)=>oauth.provider.exchangeAuthorizationCode(c.oauthClient,c.code,v,redirectUri,new URL(oauth.resource));
-  const active=uid=>Object.entries(store.data.grants).filter(([,g])=>g.uid===uid&&!g.revoked&&g.exp>Date.now());
+  const active=uid=>Object.entries(store.data.grants).filter(([,g])=>g.uid===uid&&!g.revoked&&isCurrent(g));
   return {dir,users,store,oauth,route,consent,exchange,active};
 }
+
+test('active legacy connections survive their original expiry and a restart', async t => {
+  const h = fixture(t);
+  const tokens = await h.exchange(await h.consent());
+  const originalExpiry = Date.now() + 30 * 86400000;
+  const [grantId, grant] = h.active('alice')[0];
+  grant.exp = originalExpiry;
+  const refresh = h.store.data.tokens[hash(tokens.refresh_token)];
+  refresh.exp = originalExpiry;
+  h.store.data.grants.expired = { ...grant, exp: Date.now() - 1 };
+  const expiredRefresh = random();
+  h.store.data.tokens[hash(expiredRefresh)] = { ...refresh, grant: 'expired' };
+  fs.writeFileSync(path.join(h.dir, 'plugin-oauth.json'), JSON.stringify(h.store.data));
+
+  const upgraded = openStore(h.dir);
+  const providerFor = store => createOAuth({ origin, store, userById: id => h.users[id] }).provider;
+  const refreshWith = (provider, token) => provider.exchangeRefreshToken(client, token, undefined, new URL(h.oauth.resource));
+  assert.equal(upgraded.data.grants[grantId].exp, null);
+  assert.equal(upgraded.data.tokens[hash(tokens.refresh_token)].exp, null);
+  assert.equal(upgraded.data.tokens[hash(tokens.access_token)].exp, h.store.data.tokens[hash(tokens.access_token)].exp);
+  await assert.rejects(refreshWith(providerFor(upgraded), expiredRefresh));
+
+  t.mock.method(Date, 'now', () => originalExpiry + 1);
+  await assert.rejects(providerFor(upgraded).verifyAccessToken(tokens.access_token));
+  const renewed = await refreshWith(providerFor(upgraded), tokens.refresh_token);
+  assert.equal(renewed.expires_in, 3600);
+  const restarted = providerFor(openStore(h.dir));
+  const latest = await refreshWith(restarted, renewed.refresh_token);
+  await restarted.verifyAccessToken(latest.access_token);
+  await assert.rejects(refreshWith(restarted, renewed.refresh_token), /reuse/);
+  await assert.rejects(restarted.verifyAccessToken(latest.access_token));
+});
 
 test('abandoned and denied consent never creates grants; a failed PKCE exchange preserves the old connection',async t=>{
   const h=fixture(t),old=await h.exchange(await h.consent());

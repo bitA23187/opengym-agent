@@ -43,3 +43,29 @@ describe('strength level per lift', () => {
     expect(strengthLevels(S).map(l => [l.lift, l.name])).toEqual([['squat', 'advanced'], ['bench', 'intermediate']])
   })
 })
+
+describe('strength level against the body weight of the day', () => {
+  const NOW = new Date('2026-11-24T12:00:00').getTime()
+  const lv = (S, id = BENCH) => strengthLevel(S, id, { now: NOW })
+  test('uses that day’s weigh-in and prices the next step for current weight', () => {
+    const S = base({ bodyweight: [{ d: '2026-10-02', w: 100 }, { d: '2026-11-20', w: 80 }], workouts: [wk('2026-10-02', BENCH, 100, 1)] })
+    expect(lv(S)).toMatchObject({ ratio: 1, bw: expect.closeTo(100, 0), name: 'intermediate', approx: false, d: '2026-10-02', next: { name: 'advanced', weight: 120 } })
+  })
+  test('interpolates linearly between surrounding weigh-ins', () => {
+    const S = base({ bodyweight: [{ d: '2026-10-01', w: 90 }, { d: '2026-10-21', w: 80 }], workouts: [wk('2026-10-11', BENCH, 100, 1)] })
+    const r = lv(S)
+    expect(r.bw).toBeCloseTo(85, 0)
+    expect(r.ratio).toBeCloseTo(100 / 85.04, 2)
+  })
+  test('grades by best bodyweight ratio rather than heaviest raw lift', () => {
+    const S = base({
+      bodyweight: [{ d: '2026-03-01', w: 80 }, { d: '2026-10-01', w: 100 }],
+      workouts: [wk('2026-03-01', BENCH, 100, 1), wk('2026-10-01', BENCH, 110, 1)],
+    })
+    expect(lv(S)).toMatchObject({ ratio: 1.25, e1rm: 100, d: '2026-03-01', next: { weight: 150 } })
+  })
+  test('flags fallback to nearest weigh-in when none is within 30 days', () => {
+    const S = base({ bodyweight: [{ d: '2026-10-01', w: 80 }], workouts: [wk('2025-01-10', BENCH, 120, 1)] })
+    expect(lv(S)).toMatchObject({ e1rm: 120, bw: 80, ratio: 1.5, approx: true })
+  })
+})

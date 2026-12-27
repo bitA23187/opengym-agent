@@ -150,9 +150,11 @@ test:frontend:
     key:
       files:
         - frontend/package-lock.json
+        - api/package-lock.json
     paths:
       - frontend/.npm
   script:
+    - npm ci --prefix api --cache frontend/.npm --prefer-offline --omit=optional
     - cd frontend
     # --ignore-scripts: nothing here needs a postinstall, and the one package that has a
     # heavy one (@capacitor/assets → sharp, a 10 MB libvips download from GitHub) is only

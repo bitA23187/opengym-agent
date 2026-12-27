@@ -24,9 +24,7 @@ test('OAuth + MCP end-to-end: scopes, consent, PKCE, append, conflict, revocatio
  const audits=[];
  const plugin=createPlugin({requestLimit:1000,defaultTimezone:'Asia/Taipei',auditSink:e=>audits.push(e),origin:issuer,dataDir:dir,userById:id=>id===user.id?user:undefined,
   readSession:req=>req.headers.cookie==='fixture=valid'?user:null,read:()=>structuredClone(state),
-  append:(u,d)=>{state=appendPlan(state,d);return{saved:true,revision:state._rev};},
-  appendEdit:(u,d)=>{state=appendPlanEdit(state,d);return{saved:true,revision:state._rev};},
-  appendTraining:(u,d)=>{state=appendTrainingUpdate(state,d);return state;}});
+  persistState:(u,d,reducer)=>{state=reducer(state,d);return state;}});
  const server=http.createServer(plugin.app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(dir,{recursive:true,force:true});});
  const base='http://127.0.0.1:'+server.address().port;
@@ -76,7 +74,7 @@ test('OAuth + MCP end-to-end: scopes, consent, PKCE, append, conflict, revocatio
    const r=await req(prefix+'/mcp',{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify({jsonrpc:'2.0',id:++id,method,params})});
    return {status:r.status,request_id:r.headers.get('x-request-id'),value:await r.json()};
  }
- const list=await rpc('tools/list',{});assert.equal(list.status,200);assert.equal(list.value.result.tools.length,29);
+ const list=await rpc('tools/list',{});assert.equal(list.status,200);assert.equal(list.value.result.tools.length,31);
  for(const name of ['preview_plan','preview_plan_edit'])assert.ok(list.value.result.tools.find(t=>t.name===name).inputSchema.properties.review_questions);
  for(const name of ['save_plan','save_plan_edit'])assert.match(list.value.result.tools.find(t=>t.name===name).inputSchema.properties.confirmed.description,/authorization.requires_user_confirmation=false/);
  assert.match(list.value.result.tools.find(t=>t.name==='preview_nutrition_update').description,/mixed batches/);
@@ -91,7 +89,11 @@ test('OAuth + MCP end-to-end: scopes, consent, PKCE, append, conflict, revocatio
  const unauth=await rpc('tools/call',{name:'get_current_plan',arguments:{}});assert.equal(unauth.value.result.isError,true);assert.ok(unauth.value.result._meta['mcp/www_authenticate']);
  const publicSearch=await rpc('tools/call',{name:'search_exercises',arguments:{query:'哑铃划船'}});assert.ok(JSON.parse(publicSearch.value.result.content[0].text).total>0);
  const tokens=await authorize();
- const current=await rpc('tools/call',{name:'get_current_plan',arguments:{}},tokens.access_token);assert.equal(JSON.parse(current.value.result.content[0].text).unit,'kg');assert.ok(!current.value.result.content[0].text.includes('history'));
+ const current=await rpc('tools/call',{name:'get_current_plan',arguments:{}},tokens.access_token);
+ const currentPlan=JSON.parse(current.value.result.content[0].text);
+ assert.equal(currentPlan.unit,'kg');
+ assert.equal(currentPlan.workouts,undefined);
+ assert.equal(currentPlan.bodyweight,undefined);
  const args={unit:'kg',routines:[{name:'New',exercises:[{exercise_id:'0293',sets:3,reps:10,weight:12}]}]};
  const badPlan=await rpc('tools/call',{name:'preview_plan',arguments:{...args,routines:[{name:'Bad',exercises:[{exercise_id:'fake',sets:3,reps:10}]}]}},tokens.access_token);assert.equal(badPlan.value.result.isError,true);
  const preview=await rpc('tools/call',{name:'preview_plan',arguments:args},tokens.access_token);assert.ok(!preview.value.result.isError,JSON.stringify(preview.value));
@@ -199,11 +201,11 @@ assert.equal(state.routines.length,1);
  const versions=value(await rpc('tools/call',{name:'get_training_versions',arguments:{}},tokens.access_token)).versions;
  assert.ok(versions.every(v=>v.summary.length<=181));
  assert.ok(value(await rpc('tools/call',{name:'get_training_versions',arguments:{detail_level:'full',version_id:versions[0].id}},tokens.access_token)).versions[0].summary.length>181);
- const logStart=value(await rpc('tools/call',{name:'preview_training_update',arguments:{date:'2026-10-15',timezone:'Asia/Taipei',session_update:{session_id:'http-log',expected_version:0,idempotency_key:'start',operations:[{type:'start',name:'HTTP incremental log'},{type:'append_exercise',entry_id:'row1',exercise:{exercise_id:'0293',mode:'reps'}},{type:'append_set',entry_id:'row1',set_id:'set1',set:{weight:12,reps:10,weight_source:'per_dumbbell'}}]}}},tokens.access_token));
- value(await rpc('tools/call',{name:'save_training_update',arguments:{draft_id:logStart.draft_id,confirmed:true,confirmation_summary:logStart.confirmation_summary}},tokens.access_token));
+ const logStart=value(await rpc('tools/call',{name:'preview_training_session',arguments:{date:'2026-10-15',timezone:'Asia/Taipei',session_update:{session_id:'http-log',expected_version:0,idempotency_key:'start',operations:[{type:'start',name:'HTTP incremental log'},{type:'append_exercise',entry_id:'row1',exercise:{exercise_id:'0293',mode:'reps'}},{type:'append_set',entry_id:'row1',set_id:'set1',set:{weight:12,reps:10,weight_source:'per_dumbbell'}}]}}},tokens.access_token));
+ value(await rpc('tools/call',{name:'save_training_session',arguments:{draft_id:logStart.draft_id,confirmed:true,confirmation_summary:logStart.confirmation_summary}},tokens.access_token));
  assert.equal(value(await rpc('tools/call',{name:'get_training_log',arguments:{session_id:'http-log'}},tokens.access_token)).session.workout.entries[0].sets[0].set_id,'set1');
- const logFinish=value(await rpc('tools/call',{name:'preview_training_update',arguments:{date:'2026-10-15',timezone:'Asia/Taipei',session_update:{session_id:'http-log',expected_version:1,idempotency_key:'finish',operations:[{type:'finish'}]}}},tokens.access_token));
- value(await rpc('tools/call',{name:'save_training_update',arguments:{draft_id:logFinish.draft_id,confirmed:true,confirmation_summary:logFinish.confirmation_summary}},tokens.access_token));
+ const logFinish=value(await rpc('tools/call',{name:'preview_training_session',arguments:{date:'2026-10-15',timezone:'Asia/Taipei',session_update:{session_id:'http-log',expected_version:1,idempotency_key:'finish',operations:[{type:'finish'}]}}},tokens.access_token));
+ value(await rpc('tools/call',{name:'save_training_session',arguments:{draft_id:logFinish.draft_id,confirmed:true,confirmation_summary:logFinish.confirmation_summary}},tokens.access_token));
  assert.equal(value(await rpc('tools/call',{name:'get_training_workout',arguments:{workout_id:'log_http-log'}},tokens.access_token)).workout.entries[0].sets[0].weight_source,'per_dumbbell');
  const customPreview=value(await rpc('tools/call',{name:'preview_custom_exercise',arguments:{operation:'create',fields:{name:'HTTP custom activity',body_part:'cardio',equipment:'rope',activity_type:'custom',field_definitions:[{key:'trips',label:'Trips',type:'number',min:0,aggregation:'sum'}]}}},tokens.access_token));
  value(await rpc('tools/call',{name:'save_custom_exercise',arguments:{draft_id:customPreview.draft_id,confirmed:true,confirmation_summary:customPreview.confirmation_summary}},tokens.access_token));

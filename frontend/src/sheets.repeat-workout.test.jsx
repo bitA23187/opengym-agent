@@ -31,7 +31,12 @@ function renderTop() {
   act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
   return host
 }
-const button = (host, label) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label)
+// The actions of a saved workout are in the ⋯ menu of its sheet.
+const action = (host, label) => {
+  act(() => { host.querySelector('button[aria-label="Workout options"]').click() })
+  const menu = renderTop()
+  return [...menu.querySelectorAll('.menu-item')].find(item => item.querySelector('.tt').textContent === label)
+}
 
 describe('WorkoutDetail — repeat today', () => {
   let navigated
@@ -50,7 +55,8 @@ describe('WorkoutDetail — repeat today', () => {
     const saved = workout()
     useStore.setState(s => ({ S: { ...s.S, workouts: [saved] } }))
     const host = (workoutDetailSheet(saved), renderTop())
-    act(() => { button(host, 'Repeat today').click() })
+    const item = action(host, 'Repeat today')
+    act(() => { item.click() })
     const active = useStore.getState().S.active
     expect(active).toMatchObject({ d: todayISO(), routineIds: [], name: 'Push', cur: 0, bw: null })
     expect(active.entries.map(e => e.id)).toEqual([A, B])
@@ -65,7 +71,8 @@ describe('WorkoutDetail — repeat today', () => {
     const saved = workout()
     useStore.setState(s => ({ S: { ...s.S, workouts: [saved], weighIn: true } }))
     const host = (workoutDetailSheet(saved), renderTop())
-    act(() => { button(host, 'Repeat today').click() })
+    const item = action(host, 'Repeat today')
+    act(() => { item.click() })
     expect(useStore.getState().S.active).toBeNull()
     expect(useUI.getState().sheets.length).toBe(1)
     expect(navigated).toBeNull()
@@ -75,6 +82,6 @@ describe('WorkoutDetail — repeat today', () => {
     const saved = workout()
     useStore.setState(s => ({ S: { ...s.S, workouts: [saved], active: { id: 'x', d: todayISO(), start: 1, entries: [] } } }))
     const host = (workoutDetailSheet(saved), renderTop())
-    expect(button(host, 'Repeat today').disabled).toBe(true)
+    expect(action(host, 'Repeat today').getAttribute('aria-disabled')).toBe('true')
   })
 })

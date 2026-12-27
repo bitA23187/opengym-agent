@@ -63,7 +63,7 @@ describe('Stats: Bodyweight view of exercise progress', () => {
     expect(ys).toHaveLength(2)
     expect(ys[1]).toBeGreaterThan(ys[0])
     // Gaining the same weight as the lift leaves the ratio where it was.
-    expect(card.textContent).toContain('Body weight over this period: 80 kg → 80 kg.')
+    expect(card.textContent).toContain('Body weight 80 → 80 kg')
   })
 
   it('offers the basis toggle, and the top set reads the heaviest set over body weight', () => {

@@ -65,14 +65,12 @@ const modeButtons = () => [...host.querySelectorAll('.plan-mode .seg button')]
 const pickMode = label => click(modeButtons().find(b => b.textContent === label))
 const selectedMode = () => modeButtons().find(b => b.className.includes('on'))?.textContent
 const headings = () => [...host.querySelectorAll('h4.sec')].map(h => h.firstChild.textContent)
-const subtitle = () => host.querySelector('.hdr .sub').textContent
 
 describe('Plan — How you train', () => {
   it('nothing saved: Fixed Week with the weekdays, and no rotation buttons of its own', () => {
     mount()
     expect(selectedMode()).toBe('Fixed Week')
     expect(headings()).toContain('This week')
-    expect(subtitle()).toBe('Your weekly routine')
     expect(rows()).toEqual([])
     // the old duplicate controls are gone: the mode control is the one way in and out
     expect(byLabel('Build a rotation instead')).toBeUndefined()
@@ -89,8 +87,6 @@ describe('Plan — How you train', () => {
     expect(headings()).toContain('The loop')
     expect(headings()).not.toContain('This week')
     expect(host.textContent).toContain('No rotation yet.')
-    // the subtitle stops saying "weekly" once you train in a loop
-    expect(subtitle()).toBe('Your routines in a loop')
   })
 
   it('the loop header can wrap so Add never runs off a 320 px screen', async () => {
@@ -205,7 +201,6 @@ describe('Plan — the loop', () => {
     click(byLabel('Edit'))
     const minus = rows()[0].querySelector('.plan-minus')
     expect(minus.getAttribute('aria-label')).toBe('Remove ' + routines.find(r => r.id === 'a').name)   // named for its routine
-    expect(host.textContent).toContain('Drag to reorder. Tap the minus to take one out.')
     click(minus)
     expect(mocks.S.queue).toBe(null)
     expect(mocks.S.rotation).toEqual({ id: 'r1', sequence: [], label: 'My split' })
@@ -241,11 +236,11 @@ describe('Plan — the loop', () => {
     expect(mocks.S.queue.strict).toBe(true)
   })
 
-  it('a round waiting on its first day ends its sentence before the hint', () => {
+  it('shows when a waiting round starts', () => {
     const d = new Date(); d.setDate(d.getDate() + 1)
     const tomorrow = isoOf(d)
     mount({ queue: live({ startsOn: tomorrow, rotationId: 'r1' }), rotation: saved })
-    expect(host.querySelector('.rotation .sect-f').textContent).toBe('Next round starts ' + fmtDate(tomorrow, true) + '. Trained out of order? Just pick another routine on Home.')
+    expect(host.querySelector('.rotation .sect-f').textContent).toBe('Next round starts ' + fmtDate(tomorrow, true) + '.')
   })
 
   it('a saved loop with no round running offers Start the loop', () => {
@@ -325,17 +320,6 @@ describe('Plan — someone else’s queue, and a broken one', () => {
 })
 
 describe('Plan — Schedule extras', () => {
-  it('links to the weekly muscle volume in Stats', () => {
-    mount()
-    click(byLabel('Weekly muscle volume') || [...host.querySelectorAll('.plan-link button')][0])
-    expect(mocks.nav).toHaveBeenCalledWith('/stats?focus=weekly-volume')
-  })
-
-  it('has no volume link before there is a routine (Stats has no card to show then)', () => {
-    mount({ routines: [], week: {} })
-    expect(host.querySelector('.plan-link')).toBe(null)
-  })
-
   it('switches to Routines and remembers it for next time', () => {
     mount()
     const seg = label => [...host.querySelectorAll('.plan-views button')].find(b => b.textContent === label)

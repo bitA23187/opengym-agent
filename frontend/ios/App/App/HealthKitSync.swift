@@ -30,7 +30,7 @@ actor HealthKitSync {
          ("hrv", HKObjectType.quantityType(forIdentifier: .heartRateVariabilitySDNN)!)]
     }
     private var observedTypes: [HKSampleType] {
-        types.map { $0.1 } + [HKObjectType.workoutType(), HKObjectType.quantityType(forIdentifier: .heartRate)!]
+        types.map { $0.1 } + [HKObjectType.workoutType()]
     }
     private var readTypes: Set<HKObjectType> {
         Set(types.map { $0.1 as HKObjectType } + [HKObjectType.workoutType(), HKObjectType.quantityType(forIdentifier: .heartRate)!])

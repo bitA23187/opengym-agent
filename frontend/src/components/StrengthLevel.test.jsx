@@ -23,13 +23,12 @@ beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; useUI.setState({ 
 afterEach(() => { act(() => { mounted.splice(0).forEach(r => r.unmount()) }) })
 
 describe('strength level per lift', () => {
-  it('shows the level, the ratio and the next step, with the men’s-table hint until sex is set', () => {
+  it('shows the level, the ratio and the next step', () => {
     const host = render(<StrengthLevelBlock exId={BENCH} />)
     expect(host.querySelector('.slevel-name').textContent).toBe('Intermediate lifter')
     expect(host.textContent).toContain('1.25 × body weight')
     expect(host.textContent).toContain('Advanced lifter from an estimated 1RM of 120 kg')
     expect(host.querySelectorAll('.slevel-bar .on')).toHaveLength(3)
-    expect(host.textContent).toContain('Using the men’s table')
   })
   it('is hidden without a weigh-in, and for a lift with no standard', () => {
     seed({ bodyweight: [] })

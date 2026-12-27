@@ -26,13 +26,21 @@ export function syncFile(file) {
 
 /** `content` at `file`, durably: temporary file, fsync, rename, fsync of the directory. */
 export function atomicWrite(file, content, mode) {
+  const fileMode = typeof mode === 'object' && mode !== null ? mode.mode : mode;
   const tmp = file + '.tmp';
-  const fd = fs.openSync(tmp, 'w', mode);
+  const fd = fs.openSync(tmp, 'w', fileMode);
   try {
     fs.writeFileSync(fd, content);
     fs.fsyncSync(fd);
-  } finally { fs.closeSync(fd); }
-  if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { /* a host filesystem that refuses chmod */ } }
+  } catch (e) {
+    try { fs.closeSync(fd); } catch { /* closed */ }
+    try { fs.rmSync(tmp, { force: true }); } catch { /* best effort */ }
+    throw e;
+  }
+  fs.closeSync(fd);
+  if (fileMode != null) {
+    try { fs.chmodSync(tmp, fileMode); } catch { /* a host filesystem that refuses chmod */ }
+  }
   fs.renameSync(tmp, file);
   syncDir(path.dirname(file));
 }

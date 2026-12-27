@@ -27,6 +27,12 @@ const type = (el, value) => {
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+// The actions of a saved workout are in the ⋯ menu of its sheet.
+const action = (host, label) => {
+  act(() => { host.querySelector('button[aria-label="Workout options"]').click() })
+  const menu = render(() => {})
+  return [...menu.querySelectorAll('.menu-item')].find(item => item.querySelector('.tt').textContent === label)
+}
 const unmountAll = () => act(() => { mounted.splice(0).forEach(r => r.unmount()) })
 
 const entry = (id, w) => ({ id, sets: [{ w, r: 5, done: true }] })
@@ -51,7 +57,7 @@ describe('changing the date of a saved workout', () => {
 
   it('is offered from the workout detail sheet and opens prefilled', () => {
     const host = render(() => workoutDetailSheet(history()[1]))
-    const open = button(host, 'Change date & time')
+    const open = action(host, 'Change date & time')
     expect(open).toBeTruthy()
     const edit = render(() => open.click())
     expect(edit.querySelector('h3').textContent).toBe('Change date & time')
@@ -145,7 +151,7 @@ describe('changing the date of a saved workout', () => {
   it('keeps a note typed but never blurred', () => {
     const host = render(() => workoutDetailSheet(history()[1]))
     act(() => { type(host.querySelector('textarea'), 'felt strong') })
-    const edit = render(() => button(host, 'Change date & time').click())
+    const edit = render(() => action(host, 'Change date & time').click())
     act(() => { type(edit.querySelector('input[type=date]'), '2026-08-18') })
     act(() => { button(edit, 'Save').click() })
     unmountAll()
@@ -182,7 +188,7 @@ describe('changing the date of a saved workout', () => {
     const b = { d: '2026-08-25', start: 1767636000000, end: 1767639600000, name: 'B', vol: 0, entries: [], prs: [] }
     setHistory([a, b, history()[1]])
     const host = render(() => workoutDetailSheet(b))
-    const confirm = render(() => button(host, 'Delete workout').click())
+    const confirm = render(() => action(host, 'Delete workout').click())
     act(() => { button(confirm, 'Delete').click() })
     expect(history().map(w => w.name)).toEqual(['A', 'late'])
   })
@@ -213,7 +219,7 @@ describe('changing the duration of a saved workout', () => {
 
   it('is offered from the workout detail sheet and opens at the length it has', () => {
     const host = render(() => workoutDetailSheet(history()[1]))
-    const open = button(host, 'Change duration')
+    const open = action(host, 'Change duration')
     expect(open).toBeTruthy()
     const edit = render(() => open.click())
     expect(edit.querySelector('h3').textContent).toBe('Change duration')
@@ -302,7 +308,7 @@ describe('changing the duration of a saved workout', () => {
   it('keeps a note typed in the detail sheet but never blurred', () => {
     const host = render(() => workoutDetailSheet(history()[1]))
     act(() => { type(host.querySelector('textarea'), 'forgot to stop') })
-    const edit = render(() => button(host, 'Change duration').click())
+    const edit = render(() => action(host, 'Change duration').click())
     act(() => { type(edit.querySelector('input.num'), '60') })
     act(() => { button(edit, 'Save').click() })
     unmountAll()

@@ -104,3 +104,36 @@ MealItem 保存稳定 item_id、可选 food_id、实际数量／单位／serving
 - 全仓测试原有失败单独用 HEAD 的隔离副本复现：前端 8 项（旧本地化／占位符、固定演示数据、时区导出／窗口、代理配置、旧营养 UI 断言），API 11 项（Coach 的过期日期／任务与负载夹具）。未把这些无关修复混入本轮，也不宣称全仓全绿。新增 Docker COPY 校验发现的新模块遗漏已修复并通过专项测试。
 
 专项验收结果：HTTP 插件 74 项；相关共享模型／前端回归 284 项，另自定义动作编辑 24 项；API 存储／同步及打包回归 25 项；旧 stdio MCP（UTC 固定夹具）95 项。前端生产构建及 Node 导入图通过。全量前端 5181 项通过、8 项基线失败；API 全量初次发现的 Docker COPY 遗漏已修复，其余 11 项失败在 HEAD 基线全部复现。
+
+### 饮食修正与重复新增防护
+
+`preview_nutrition_update` 保留已有 entries / delete_ids 调用方式，新增以下可选参数：
+
+餐次含 `items` 时，顶层营养字段由快照和份量计算，不能覆盖食物合计。普通食物不必填 alcohol=0；未报告酒精按 0 参与每日合计。ChatGPT 对已知摄入量上报 food_snapshot.nutrients.alcohol（快照基准下的纯乙醇克数）；知道含酒但克数未知时，使用 food_snapshot.alcohol_unknown=true 并省略 alcohol。数量也未知时可先保存描述餐次、entries[].alcohol_unknown=true，不虚构份量。先保存实际摄入，再询问饮用量/酒精度，得到回答后更新原 ID。服务器不检查名称或描述；unknown 标志表示待补信息，不因它阻止常规授权下的保存。known 表示没有未解决的酒精量，数值仍保留其他已知酒精的部分合计。历史 null 未含明确 unknown 标记时按未报告处理。餐次和每日保留一位小数，食物保留三位小数；酒精能量不重复加入已有热量。
+
+- `entries[].operation`: `create` 或 `update`。`update` 必须带原有 `id`，目标不存在时拒绝。旧客户端仍按有无 ID 推断操作。
+- `entries[].distinct_meal`: 仅允许与 `operation: "create"` 一起使用，表示用户明确报告了另一顿实际进食，不得用于修正原餐。
+- `expected_revision`: 来自 `get_nutrition.revision`，提供时必须与当前状态一致。
+- `patches[].item_updates[]` 使用原项目的 `item_id`，可修改份量、食品快照或该快照基准下的 `added_sugar`。无食物项目的餐次可用 `patches[].added_sugar` 更新整餐的添加糖克数。两种补录都必须提供 `expected_revision`，并保留未提及的字段和项目。
+
+预览的 `changes.entries[]` 与 `changes.deleted[]` 包含明确 `operation`、稳定 ID 和 before/after。新增餐次会与当前账户同逻辑日的记录及同批新增比较：食品身份与分量有至少 80% 匹配、标准化描述一致，或无描述时多个营养总量非常接近，均返回结构化 `warnings`。实际时间接近时也比较不同 meal 类型。项目 ID 重建、顺序变化和小幅营养估算变化不会避开食品匹配。匹配属于保守启发式，无法识别所有自然语言改写。
+
+`requires_resolution: true` 的预览会生成服务端 review_questions，即使 confirmed=true 也禁止保存。修正应读取已有记录并携带原 ID；确实另一顿相同餐则新建预览，显式提供 operation=create 和 distinct_meal=true。同一天同餐次标签本身不构成重复。`get_nutrition.days[].conflict` 仍专用于每日总量与分餐混用，避免改变既有客户端语义。
+
+保存继续使用现有全局 revision/wid 检查及同 draft 重试幂等。保存后重新读取状态，检查目标内容、活动餐次数量、删除结果及未涉及餐次，返回 `verified`、created/updated/deleted_count、目标 entries/deleted_ids 和相关日期的 meals/totals。Agent 仍须读取 get_nutrition 核验再报告成功。
+
+无数据库迁移、持久化结构变动或新依赖。跨预览的疑似重复创建会被阻断，但此次没有新增持久化的操作级 idempotency_key：它与同 draft 自动重放不同；客户端遇到新预览的重复警告应解决意图，而非自动再次保存。变更历史、撤销与异常告警不在此次修复内。
+
+### 饮食操作诊断日志
+
+复用现有 `plugin.mcp` JSON 审计输出和 request_id，新增内部阶段
+`nutrition_intent`、`nutrition_previewed`、`nutrition_saved`、`nutrition_rejected`。
+记录 create/update/patch/delete、目标 entry_ref、重复候选 existing_entry_ref、
+重试是否已保存及固定分类的拦截原因（如 missing_entry_id、potential_duplicate、
+revision_conflict）。失败仍由原有工具错误返回，不改变接口行为。
+
+entry_ref 是原记录 ID 的 SHA-256 前 32 个十六进制字符，相同 ID 始终对应同一指纹。
+不记录原始 ID、账户 ID、草稿令牌、食品明细、日期、营养值、用户问题、完整请求、
+确认摘要或错误原文。操作／重复候选列表各最多输出 50 条，另带总数。
+日志写入异常被隔离，不能导致预览或保存失败。输出沿用现有容器日志轮转，
+不新增持久化数据、配置项、Plugin 参数、说明或调用步骤。

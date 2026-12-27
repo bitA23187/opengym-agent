@@ -55,6 +55,8 @@ const stamp = ms => {
  * gets more, as many as our importer needs to read the same speed back (it rounds to 0.01 km/h).
  */
 function distanceKm(s) {
+  // Logged by distance (#887): that distance, as typed.
+  if (Number(s.km) > 0) return n(Math.round(Number(s.km) * 10000) / 10000)
   const min = Number(s.min) || 0, speed = Number(s.speed) || 0
   const km = speed * min / 60
   if (!(km > 0)) return '0'
@@ -112,6 +114,12 @@ export function workoutRows(S, { from = null, to = null } = {}) {
         const effort = x => [x.rpe != null ? n(x.rpe) : '', x.rir != null ? n(x.rir) : '']
         const one = (x, side) => {
           if (side && !x.done) return
+          // A carry or a sled (Reddit, #1011): its metres as distance_km, a load, no reps and no seconds.
+          if (x.m > 0 && !(x.r > 0) && !(x.sec > 0)) {
+            push([no, type, side, n(x.w || 0), unit, '', ...effort(x), n(Math.round(x.m) / 1000), '', ''], setNote)
+            setNote = ''
+            return
+          }
           push([no, type, side, n(x.w || 0), unit, x.sec > 0 && !(x.r > 0) ? '' : n(x.r || 0), ...effort(x), '', x.sec > 0 && !(x.r > 0) ? n(x.sec) : '', ''], setNote)
           setNote = ''
           // A drop-set's drops follow as rows of their own under the same set number.

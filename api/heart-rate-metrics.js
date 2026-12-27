@@ -32,11 +32,26 @@ export function selectedHeartSamples(record, workout) {
     seen.add(key); return true
   }).sort((a, b) => a.at - b.at || a.bpm - b.bpm)
 }
+const minBy = (arr, fn) => { let m = Infinity; for (const x of arr) { const v = fn(x); if (v < m) m = v } return m }
+const maxBy = (arr, fn) => { let m = -Infinity; for (const x of arr) { const v = fn(x); if (v > m) m = v } return m }
 const logEvents = workout => (workout?.entries || []).flatMap((entry, entry_index) => (entry.sets || []).flatMap((set, set_index) =>
   stamp(set?.at) && (set.done || set.sides?.L?.done || set.sides?.R?.done)
     ? [{ at: set.at, entry_index, set_index }] : []))
+function samplesDigest(samples) {
+  if (!Array.isArray(samples)) return samples === undefined ? 'u' : JSON.stringify(samples)
+  const h = crypto.createHash('sha256')
+  let buf = String(samples.length)
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i]
+    buf += s && typeof s === 'object' && typeof s.at === 'number' && typeof s.bpm === 'number'
+      ? `;${s.at}:${s.bpm}` : `;!${JSON.stringify(s)}`
+    if ((i & 1023) === 1023) { h.update(buf); buf = '' }
+  }
+  if (buf) h.update(buf)
+  return h.digest('hex')
+}
 const signature = (record, workout) => crypto.createHash('sha256').update(JSON.stringify([
-  HEART_METRICS_VERSION, record?.samples, record?.window, record?.source, workout?.start, workout?.end, logEvents(workout),
+  HEART_METRICS_VERSION, samplesDigest(record?.samples), record?.window, record?.source, workout?.start, workout?.end, logEvents(workout),
 ])).digest('hex')
 
 function calculate(record, workout) {
@@ -59,7 +74,7 @@ function calculate(record, workout) {
     invalid_sample_count: raw.filter(s => !stamp(s?.at) || !Number.isFinite(s?.bpm) || s.bpm <= 0 || s.bpm > 400).length,
     outside_workout_window_count: raw.filter(s => stamp(s?.at) && Number.isFinite(s?.bpm) && s.bpm > 0 && s.bpm <= 400 && !parts.some(p => s.at >= p.start && s.at <= p.end)).length,
     logged_set_events_count: events.length,
-    longest_set_log_interval_seconds: intervals.length ? Math.max(...intervals.map(i => i.elapsed_seconds)) : null,
+    longest_set_log_interval_seconds: intervals.length ? maxBy(intervals, i => i.elapsed_seconds) : null,
     logged_set_events: events.map(e => ({ ...e, at: iso(e.at) })), set_log_intervals: intervals,
     curve_bin_seconds: 300, curve: [], rest_periods_excluded: false,
   }
@@ -100,7 +115,7 @@ function calculate(record, workout) {
     }
     for (const [index, bin] of bins) curve.push({
       started_at: iso(part.start + index * 300000), ended_at: iso(Math.min(part.end, part.start + (index + 1) * 300000)),
-      sample_count: bin.length, min_bpm: Math.min(...bin.map(s => s.bpm)), max_bpm: Math.max(...bin.map(s => s.bpm)),
+      sample_count: bin.length, min_bpm: minBy(bin, s => s.bpm), max_bpm: maxBy(bin, s => s.bpm),
       sample_mean_bpm: round(bin.reduce((n, s) => n + s.bpm, 0) / bin.length),
     })
   }
@@ -112,7 +127,7 @@ function calculate(record, workout) {
     observed_time_mean_bpm: observedMs ? round(weighted / observedMs) : null,
     first_sample_at: iso(samples[0].at), last_sample_at: iso(samples.at(-1).at), sample_span_seconds: round(span / 1000),
     observed_seconds: round(observedMs / 1000), observation_ratio: linkedMs ? Math.round(observedMs / linkedMs * 10000) / 10000 : null,
-    gaps_over_threshold: gaps.filter(ms => ms > GAP_MS).length, largest_gap_seconds: gaps.length ? round(Math.max(...gaps) / 1000) : null,
+    gaps_over_threshold: gaps.filter(ms => ms > GAP_MS).length, largest_gap_seconds: gaps.length ? round(maxBy(gaps, ms => ms) / 1000) : null,
     curve,
   }
 }

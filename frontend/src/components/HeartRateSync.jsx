@@ -65,11 +65,10 @@ function SyncPanel() {
       <strong>{t('Apple Health sync')}</strong>
       <button className="helpbtn health-info" aria-label={t('Refresh')} disabled={refreshing} onClick={refresh}><Icon name="reset" size={20} /></button>
     </div>
-    <p className="small muted health-sync-method">{t('Sync from iPhone using Shortcuts')}</p>
     <div className="health-sync-options">
       <div className="health-sync-option">
         <div className="health-sync-label"><Icon name="heart" /><strong>{t('Workout heart rate')}</strong></div>
-        <p className="small muted" role="status">{status ? t('{0} workouts missing heart rate.', status.pending) : t('Checking sync status…')}</p>
+        <p className="small muted" role="status">{status ? t('{0} dates to check for workout heart rate.', status.pending) : t('Checking sync status…')}</p>
         <Button variant="tinted" disabled={busy || !status?.pending} onClick={() => sync('OpenGym 一键同步心率')}>{t('Sync heart rate')}</Button>
       </div>
       <div className="health-sync-option">

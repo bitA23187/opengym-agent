@@ -8,12 +8,17 @@
  * tests read the same thing. */
 import { entriesForExercise, completedRepsOf, workoutAt } from './history.js'
 import { phaseForSet, modeForSet, hasCompletedWork, isSideSet } from './workout-model.js'
-import { estimate1RM } from './onerm.js'
+import { estimate1RM, oneRmRepsOf } from './onerm.js'
 
 export const PER_SET_MAX = 5
 
 const doneSides = set => [set.sides.L, set.sides.R].filter(side => side?.done === true)
 const weightOf = set => (isSideSet(set) ? Math.max(0, ...doneSides(set).map(side => Number(side.w) || 0)) : Number(set.w) || 0)
+const estimateRepsOf = set => {
+  if (!isSideSet(set)) return oneRmRepsOf(set)
+  const sides = doneSides(set)
+  return sides.reduce((total, side) => total + oneRmRepsOf(side), 0) / sides.length
+}
 
 /** Each session with plottable sets: [{ t, d, sets: [{ n, y, w, r }] }], in workout order.
  *  `metric`: 'weight' (default), 'reps', or 'e1rm' — the estimated 1RM of the set itself, which
@@ -33,8 +38,7 @@ export function perSetSessions(workouts, exId, { metric = 'weight', formula } = 
         n++
         if (!hasCompletedWork(set)) continue
         const wt = weightOf(set), r = completedRepsOf(set)
-        const perSide = isSideSet(set) ? r / doneSides(set).length : r
-        const y = metric === 'reps' ? r : metric === 'e1rm' ? estimate1RM(wt, perSide, formula, set.rir ?? null) || 0 : wt
+        const y = metric === 'reps' ? r : metric === 'e1rm' ? estimate1RM(wt, estimateRepsOf(set), formula, set.rir ?? null) || 0 : wt
         if (y > 0) sets.push({ n, y, w: wt, r })
       }
     }

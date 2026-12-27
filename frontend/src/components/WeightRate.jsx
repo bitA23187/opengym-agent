@@ -53,9 +53,6 @@ function RateGoalSheet({ close }) {
   }
   return <>
     <h3>{t('Weekly rate')}</h3>
-    <div className="muted small" style={{ marginBottom: 12 }}>
-      {t('The trend through your weigh-ins of the last 3 weeks, so one salty dinner does not move it. Give it a range and the card tells you whether you are on pace.')}
-    </div>
     {rate.enough && <div className="small" style={{ marginBottom: 12 }}><b>{rateText(rate, S.unit)}</b></div>}
     <Segmented value={dir} onChange={setDir}
       options={[{ value: 'lose', label: t('Lose') }, { value: 'gain', label: t('Gain') }, { value: 'hold', label: t('Hold') }]} />

@@ -398,6 +398,7 @@ export default function Settings({ page = null, find = null, via = null }) {
     sound: !!S.sound, playOnSilent: playOnSilentSupported(), canVibrate, vibrate: S.vibrate !== false,
     profiles: (S.equipProfiles || []).length > 0, nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
     pushOK: !MOBILE && pushSupported(), reminderOn: !!S.reminder?.on, nudge: !!S.reminder?.nudge,
+    digest: MOBILE || !!config?.weekly_digest,
     autoBackup: !!S.autoBackup, synced: !!sync, installTip: !MOBILE && !standalone(), androidWeb: IS_ANDROID,
   }
   const mode = scheduleModeOf(S)
@@ -409,7 +410,7 @@ export default function Settings({ page = null, find = null, via = null }) {
   const preview = {
     workout: () => (S.restSec > 0 ? t('{0} rest', fmtRest(S.restSec)) : t('No rest timer')) + ' · ' + layoutLabel,
     alerts: () => [S.sound ? t('Sound') : null, canVibrate && S.vibrate !== false ? t('Vibrate') : null, S.timerFlash ? t('Flash') : null].filter(Boolean).join(' · ') || t('Silent'),
-    reminders: () => (S.reminder?.on ? (S.reminder.time || DEF.reminder?.time || '') : t('Off')),
+    reminders: () => (S.reminder?.on ? (S.reminder.time || DEF.reminder?.time || '') : S.reminder?.digest && ctx.digest ? t('Weekly summary') : t('Off')),
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S) === SUNDAY ? 0 : 1),
     units: () => (S.unit || 'kg') + ' · ' + (LANGS[lang] || lang),
     equipment: () => (S.equipFilterOn && activeProfile ? activeProfile.name : t('Everything')),
@@ -477,6 +478,20 @@ export default function Settings({ page = null, find = null, via = null }) {
         <Row icon="arrowUp" iconTint="var(--green)" title={t('Compare sets with last time')}
           subtitle={t('A small ↑, = or ↓ on each set you finish, in the workout and in History.')}>
           <Switch aria-label={t('Compare sets with last time')} checked={S.setTrend !== false} onChange={v => update(s => { s.setTrend = v })} />
+        </Row>
+        {/* Records on the set (lib/set-records.js): the trophy the moment a set beats a record, the
+            same mark in History, and the quiet line before a set. All on unless switched off. */}
+        <Row icon="trophy" iconTint="var(--yellow)" title={t('Record trophies')}
+          subtitle={t('A trophy and a buzz the moment a set beats a record, and the same mark in History.')}>
+          <Switch aria-label={t('Record trophies')} checked={S.liveRecords !== false} onChange={v => update(s => { s.liveRecords = v })} />
+        </Row>
+        {S.liveRecords !== false && <Row icon="bell" iconTint="var(--orange)" title={t('Cheer on a record')}
+          subtitle={t('Two happy notes after the tick, when sounds are on.')}>
+          <Switch aria-label={t('Cheer on a record')} checked={S.recordSound !== false} onChange={v => update(s => { s.recordSound = v })} />
+        </Row>}
+        <Row icon="target" iconTint="var(--blue)" title={t('How close to a record')}
+          subtitle={t('Under the next set: its share of your best e1RM and the reps a record needs.')}>
+          <Switch aria-label={t('How close to a record')} checked={S.recordHints !== false} onChange={v => update(s => { s.recordHints = v })} />
         </Row>
         {/* One exercise at a time (cards with Prev/Next), the whole session stacked as a
             scrollable list, or that list stripped to just names and set rows (compact). Legacy or
@@ -1102,19 +1117,23 @@ function NotificationsCard({ S, update, toast }) {
 // this card only owns the OS permission prompt when the switch turns on.
 function MobileReminderCard({ S, update, toast }) {
   const setReminder = patch => update(s => { s.reminder = { ...(s.reminder || DEF.reminder), ...patch, tz: localTZ() } })
-  const toggle = async () => {
-    const on = !S.reminder?.on
+  const toggle = async key => {
+    const on = !S.reminder?.[key]
     if (on) {
-      const ok = await syncReminder({ ...S, reminder: { ...(S.reminder || DEF.reminder), on: true } }, true)
+      const ok = await syncReminder({ ...S, reminder: { ...(S.reminder || DEF.reminder), [key]: true } }, true)
       if (!ok) { toast(t('Could not change notification settings')); return }
     }
-    setReminder({ on })
+    setReminder({ [key]: on })
   }
+  const footer = [
+    S.reminder?.on && t('Reminds you at this time on days that have a routine planned.') + nudgeNote(S),
+    S.reminder?.digest && t('The weekly summary uses the data this phone had when you last opened the app.'),
+  ].filter(Boolean).join(' ')
   return (
-    <Section title={t('Notifications')}
-      footer={S.reminder?.on ? t('Reminds you at this time on days that have a routine planned.') + nudgeNote(S) : null}>
+    <Section title={t('Notifications')} footer={footer || null}>
+      <DigestRow S={S} onChange={() => toggle('digest')} />
       <Row icon="calendar" iconTint="var(--orange)" title={t('Workout day reminder')}>
-        <Switch checked={!!S.reminder?.on} onChange={toggle} />
+        <Switch checked={!!S.reminder?.on} onChange={() => toggle('on')} />
       </Row>
       {S.reminder?.on && (
         <Row icon="clock" iconTint="var(--purple)" title={t('Reminder time')}>
@@ -1125,6 +1144,13 @@ function MobileReminderCard({ S, update, toast }) {
       {S.reminder?.on && <NudgeRows S={S} setReminder={setReminder} />}
     </Section>
   )
+}
+
+function DigestRow({ S, onChange }) {
+  return <Row icon="chart" iconTint="var(--purple)" title={t('Weekly summary')}
+    subtitle={t('At 9:00 on the first day of your week: average intake and the muscle groups you trained.')}>
+    <Switch checked={!!S.reminder?.digest} onChange={onChange} />
+  </Row>
 }
 
 // The missed-workout nudge (lib/nudge.js): a switch and its tone, under the reminder they ride
@@ -1150,6 +1176,7 @@ const nudgeNote = S => S.reminder?.nudge
 function PushCard({ S, update, toast }) {
   const [on, setOn] = useState(false)
   const [busy, setBusy] = useState(false)
+  const digestOffered = useStore(s => !!s.config?.weekly_digest)
   const supported = pushSupported()
 
   // "On" means the server holds this browser's subscription, not merely that the browser has
@@ -1200,6 +1227,8 @@ function PushCard({ S, update, toast }) {
       <Row icon="bell" iconTint="var(--red)" title={t('Push notifications')} subtitle={t('Rest-timer alerts, even if openGym is closed.')}>
         <Switch checked={on} disabled={busy} onChange={toggle} />
       </Row>
+      {on && digestOffered && <DigestRow S={S}
+        onChange={() => update(s => { s.reminder = { ...(s.reminder || DEF.reminder), digest: !s.reminder?.digest, tz: localTZ() } })} />}
       {on && (
         <Row icon="calendar" iconTint="var(--orange)" title={t('Workout day reminder')}>
           <Switch checked={!!S.reminder?.on} onChange={() => update(s => { s.reminder = { ...(s.reminder || DEF.reminder), on: !s.reminder?.on, tz: localTZ() } })} />

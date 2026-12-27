@@ -40,6 +40,15 @@ describe('system bars follow the theme on Android', () => {
     expect(h.calls).toEqual([['setStyle', { light: true }], ['setStyle', { light: false }]])
   })
 
+  it('takes the status bar away and brings it back, once per change', async () => {
+    const { setStatusBarVisible } = await import('./system-bars.js')
+    await setStatusBarVisible(true)
+    await setStatusBarVisible(false)
+    await setStatusBarVisible(false)
+    await setStatusBarVisible(true)
+    expect(h.calls).toEqual([['setStatusBar', { visible: false }], ['setStatusBar', { visible: true }]])
+  })
+
   it('stays quiet off Android', async () => {
     h.platform = 'ios'
     const { setSystemBarsLight } = await import('./system-bars.js')
@@ -62,5 +71,8 @@ describe('system bars follow the theme on Android', () => {
     expect(activity).toMatch(/registerPlugin\(SystemBarsPlugin\.class\);[\s\S]*super\.onCreate/)
     expect(plugin).toContain('@CapacitorPlugin(name = "SystemBars")')
     expect(plugin).toMatch(/setAppearanceLightStatusBars\(light\)/)
+    expect(plugin).toMatch(/public void setStatusBar\(PluginCall call\)/)
+    // Hidden or not, the page keeps the same room at its top.
+    expect(activity).toMatch(/getInsetsIgnoringVisibility\(WindowInsetsCompat\.Type\.systemBars\(\)/)
   })
 })

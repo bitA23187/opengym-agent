@@ -24,9 +24,7 @@ it('requests and displays today sleep, and opens today from Home', async () => {
  const query=new URL(api.mock.calls[0][0],'http://localhost').searchParams
  expect((Date.parse(query.get('to'))-Date.parse(query.get('from')))/86400000).toBe(29);expect(query.get('to')).toBe(todayISO())
  expect(host.textContent).toContain('8 h 5 min')
- expect(host.querySelector('.health-heading button')).toBeNull()
- expect(host.querySelector('.health-records-footer').textContent).toContain('All sleep records')
- await act(async()=>host.querySelector('.health-records-footer button').click())
+ await act(async()=>host.querySelector('.card-head button').click())
  expect(nav).toHaveBeenCalledWith('/daily-health',{state:{from:'/home',date:todayISO()}})
 })
 it('does not substitute an older sleep record for missing today data', async () => {
@@ -48,7 +46,7 @@ it('home shows today stages and durations, omitting only zero unspecified sleep'
  const date=todayISO(),sleep={minutes:480,mainMinutes:480,start:date+'T00:00:00Z',end:date+'T08:00:00Z',stageMinutes:{awake:10,asleepCore:300,asleepDeep:120,asleepREM:60,asleepUnspecified:0},timeline:[{start:date+'T00:00:00Z',end:date+'T08:00:00Z',category:'asleepCore'}]}
  api.mockResolvedValue({days:[{date,sleep}]})
  await act(async()=>root.render(<SleepSummary todayOnly/>))
- expect(host.querySelector('[aria-label="Sleep stage timeline"]')).not.toBeNull()
+ expect(host.querySelectorAll('.sleep-share > span')).toHaveLength(4)
  expect(host.querySelector('.sleep-stage-totals').textContent).toContain('Core sleep5 h 0 min')
  expect(host.textContent).not.toContain('Unspecified sleep')
  api.mockResolvedValue({days:[{date,sleep:{...sleep,stageMinutes:{...sleep.stageMinutes,asleepUnspecified:15}}}]})

@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { weeklyWeights, weighInAt, logWeighIn } from './bodyweight.js'
+import { bodyweightKgOf, weeklyWeights, weighInAt, logWeighIn } from './bodyweight.js'
+
+describe('bodyweightKgOf', () => {
+  it('takes the latest day of an unordered log, in kg', () => {
+    const bodyweight = [{ d: '2026-09-09', w: 176 }, { d: '2026-09-01', w: 180 }]
+    expect(bodyweightKgOf({ bodyweight, unit: 'lb' })).toBeCloseTo(79.83, 2)
+    expect(bodyweightKgOf({ bodyweight: [{ d: '2026-09-09', w: 80 }], unit: 'kg' })).toBe(80)
+  })
+
+  it('is null without a usable weigh-in', () => {
+    expect(bodyweightKgOf({})).toBeNull()
+    expect(bodyweightKgOf({ bodyweight: [{ d: '2026-09-09', w: 0 }], unit: 'kg' })).toBeNull()
+  })
+})
 
 // Discord 'Weight': every weigh-in, week by week, with the week's mean.
 describe('weeklyWeights', () => {

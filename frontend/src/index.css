@@ -178,6 +178,15 @@ body.resting #app{padding-bottom:calc(166px + var(--sab))}
 body.no-tabbar #app{padding-bottom:calc(24px + var(--sab))}
 body.no-tabbar.resting #app{padding-bottom:calc(96px + var(--sab))}
 .workout-end-spacer{height:0}
+/* The page scrolls under the status bar (Android 15, an installed iOS app). This is the ground of
+   that bar, exactly as high as the bar, so rows do not run through the clock. Under the sticky
+   headers (10 and up), which bring their own; on Home on Android it slides out and in together
+   with the bar (lib/use-immersive-top.js). */
+body::before{
+  content:"";position:fixed;z-index:9;top:0;inset-inline:0;height:var(--sat);pointer-events:none;
+  background:var(--bg);transition:transform .2s var(--ease);
+}
+:root[data-immersive] body::before{transform:translateY(-100%)}
 @keyframes viewfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 #app.vfade{animation:viewfade var(--med) var(--ease)}
 
@@ -279,7 +288,7 @@ h4.sec{
    55px, so the button pair may drop to a second line — still flush right, hence the auto margin. */
 .bw-head{flex-wrap:wrap;row-gap:8px}
 .bw-head>.row{margin-inline-start:auto}
-.bw-rate{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;width:100%;margin-top:6px;padding:6px 2px;background:none;border:0;color:var(--label-2);font:inherit;text-align:start;cursor:pointer}
+.bw-rate{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;width:100%;margin-top:6px;padding:6px 2px;background:none;border:0;color:var(--label-2);text-align:start;cursor:pointer}
 .bw-rate-t{min-width:0}
 .rate-range{display:grid;gap:8px;margin:14px 0 8px}
 
@@ -339,6 +348,14 @@ h4.sec{
    141px on the rows that need it most. A cap does neither. */
 .lrow-v{color:var(--label-2);font-size:17px;letter-spacing:-.012em;flex:0 1 auto;max-width:55%;min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align: end}
+.lrow:has(.lrow-s)>.lrow-v{max-width:44%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;text-wrap:balance}
+@media (max-width:430px){
+  .lrow.lrow-vlong{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:3px}
+  .lrow.lrow-vlong>.lrow-i{grid-column:1;grid-row:1 / span 2}
+  .lrow.lrow-vlong>.lrow-m{grid-column:2;grid-row:1}
+  .lrow.lrow-vlong>.lrow-v{grid-column:2;grid-row:2;max-width:none;text-align:start;font-size:15px;color:var(--label)}
+  .lrow.lrow-vlong>.lrow-c{grid-column:3;grid-row:1 / span 2}
+}
 .lrow-c{color:var(--label);font-size:15px;flex:none;--icon-stroke:2.4}
 .lrow-k{color:var(--acc);font-size:17px;flex:none;--icon-stroke:2.4}
 .lrow.danger,.lrow.danger .lrow-t{color:var(--red)}
@@ -417,7 +434,7 @@ h4.sec{
 #tabbar button .icn{font-size:25px;--icon-stroke:1.65;color:var(--label)}
 #tabbar button.on{color:var(--acc)}
 #tabbar button.on .icn{--icon-stroke:2;color:inherit;opacity:1}
-/* A connection problem while the banner is switched off (Settings → Show connection status):
+/* A lasting connection problem that the banner does not spell out (SyncBanner.jsx):
    a dot on the Home tab and on the Settings gear. */
 #tabbar .tab-ic{position:relative;display:inline-flex}
 .tab-dot{
@@ -1617,6 +1634,7 @@ body.no-tabbar #timer.working{box-shadow:inset 0 var(--hair) 0 var(--acc),0 -10p
 /* --- activity heatmap --- */
 .hm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
 .hm-wrap::-webkit-scrollbar{display:none}
+.seg+.hm-wrap{margin-top:12px}
 .hm-months{display:flex;margin-inline-start:28px;margin-bottom:5px}
 .hm-months span{flex:none;width:14px;font-size:11px;color:var(--label-3);white-space:nowrap;overflow:visible}
 .hm-body{display:flex}
@@ -1796,6 +1814,10 @@ body.no-tabbar.resting #toast{bottom:calc(100px + var(--sab))}
 .item.in-ss{box-shadow:inset 3px 0 0 var(--acc)}
 /* A past workout's detail: each exercise opens its history, and a superset's exercises share the
    routine editor's label and bar. */
+/* A past workout's sheet: name and its ⋯ menu. */
+.wd-head{display:flex;align-items:flex-start;gap:12px}
+.wd-head h3{flex:1;min-width:0;margin-bottom:6px;overflow-wrap:anywhere}
+.wd-meta{margin-bottom:16px}
 .wd-ex{margin-bottom:12px;cursor:pointer;border-radius:10px}
 .wd-ex>.grow{flex:1;min-width:0}
 .wd-ex:active{background:var(--surface-2)}
@@ -1883,27 +1905,11 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
   .wl-unit{padding:10px 8px 2px}
 }
 
-/* --- home: today's session row --- */
-.today-row{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
-  margin-top:12px;padding:12px 14px;border-radius:var(--r);background:var(--surface-2);
-  transition:background var(--fast);width:100%;text-align: start;cursor:pointer;
-}
-.today-row:active{background:var(--surface-3)}
-.today-row .lbl2{font-size:11px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;color:var(--label-3)}
-.today-row .ttl{
-  font-weight:500;font-size:17px;line-height:1.25;text-transform:capitalize;
-  letter-spacing:-.012em;margin-top:2px;
-  /* two lines before the ellipsis: "Leg Day — in progress" grows past one line in hu/tr/th/pt-BR */
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;
-}
-
-/* Only where a pointer really hovers — on a phone :hover sticks to the row after the tap.
-   Lighter than :active, which goes all the way to --surface-3, so the two stay distinct. */
-@media (hover:hover){
-  .today-row:hover{background:color-mix(in srgb,var(--surface-2),var(--surface-3) 60%)}
-  :root[data-theme="light"] .today-row:hover{background:color-mix(in srgb,var(--surface-2),var(--surface-3) 85%)}
-}
+/* Home's training card: the latest session, then the week by body part. */
+.recent-workout-open{display:grid;gap:3px;width:100%;margin-bottom:12px;text-align:start}
+.recent-workout-open:active{opacity:.6}
+.recent-workout-name{font-size:18px;font-weight:600;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere}
+.recent-workout-next{border-top:var(--hair) solid var(--sep);padding-top:10px;margin:12px 0 0;overflow-wrap:anywhere}
 
 /* --------------------------------------------------- desktop (≥1000px) --- */
 .cols{display:block}
@@ -2036,10 +2042,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 }
 .plan-handle:active{cursor:grabbing;color:var(--label-2)}
 .plan [data-reorder-row]{transition:transform var(--fast) var(--ease)}
-.plan-link{margin-top:24px}
 .plan-empty{padding:28px 20px}
-/* Stats: the card Plan links to clears the sticky banners when it is scrolled to */
-#weekly-volume{scroll-margin-top:calc(var(--sat) + var(--conn) + 96px)}
 
 /* ------------------------------------------------- duration wheel picker -- */
 /* components/DurationWheel.jsx: two scroll-snap wheels under one highlight band. --dw-item is
@@ -2142,10 +2145,6 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .nutrition-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .nutrition-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 14px; min-width: 0; }
 .nutrition-field .field { width: 100%; box-sizing: border-box; }
-.nutrition-totals { display: flex; gap: 16px; flex-wrap: wrap; margin: 16px 0; }
-.nutrition-totals > div { display: flex; flex-direction: column; gap: 4px; min-width: 70px; }
-.nutrition-totals strong { font-size: 20px; font-variant-numeric: tabular-nums; }
-.nutrition-totals small { font-size: 12px; font-weight: 400; }
 .nutrition-meal { padding: 16px 0; border-bottom: 1px solid var(--sep); }
 .nutrition-meal:last-child { border-bottom: 0; }
 
@@ -2158,21 +2157,15 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .health-actions>.btn{flex:1 1 180px}
 .health-toolbar{gap:12px;margin:12px 0}
 .health-toolbar .seg{flex:1;max-width:300px}
-.health-page .hdr{gap:8px}
-.health-page .hdr h1{font-size:clamp(20px,5vw,28px)}
-.health-metric h2{font-size:17px}
-.health-value{margin:12px 0 16px;font-variant-numeric:tabular-nums}
-.health-value strong{font-size:32px;line-height:1.15;font-weight:650}
-.health-records-footer{display:flex;justify-content:flex-end;margin-top:4px}
-.health-records-footer>.btn{flex:0 0 auto;width:auto;white-space:nowrap}
-.nutrition-today-card .nutrition-macros,.nutrition-today-card .nutrition-meal-list{border-top:0}
+.health-page .hdr{align-items:center}
+.health-value{margin:0 0 8px;font-variant-numeric:tabular-nums}
+.health-value strong{font-size:30px;line-height:1.1;font-weight:600;letter-spacing:-.026em}
 .health-help p{line-height:1.6;overflow-wrap:anywhere}
 .health-data{margin:20px 0;color:var(--label-2)}
 .health-data summary{padding:12px 0;cursor:pointer;font-size:14px}
 @media(max-width:374px){.health-page .hdr{flex-wrap:wrap}.health-toolbar{flex-wrap:wrap}}
 
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 · existing OpenGym tokens */
-.health-sync-method{margin:0 0 16px}
 .health-sync-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .health-sync-option{min-width:0}
 .health-sync-option+.health-sync-option{border-left:1px solid var(--sep);padding-left:20px}
@@ -2180,6 +2173,14 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .health-sync-label .icn{color:var(--acc);flex-shrink:0}
 .health-sync-option p{margin:8px 0 14px;min-height:40px}
 .health-sync-option .btn{width:100%;white-space:nowrap}
+.heart-head{display:flex;align-items:center;gap:8px;margin-block:-6px 4px}
+.heart-head strong{flex:1;min-width:0}
+.heart-head .iconbtn{margin-inline-end:-8px;background:none;color:var(--label-2)}
+.heart-session-picker{margin:14px 0 10px}
+.heart-session-picker .sect-b{border:1px solid var(--sep)}
+.heart-session-picker .lrow-t,.heart-link-status .muted{font-variant-numeric:tabular-nums}
+.heart-session-picker .lrow:disabled{opacity:.55;cursor:default}
+.heart-link-status{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin:10px 0}
 .health-sync-footer{border-top:1px solid var(--sep);margin-top:20px;padding-top:8px;gap:8px}
 .health-detail-link{display:inline-flex;align-items:center;gap:4px;min-height:44px;background:none;border:0;color:var(--acc);padding:0;font:inherit;font-size:14px;cursor:pointer}
 .health-detail-link:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:4px}
@@ -2200,76 +2201,35 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .watch-binding .input{background:var(--surface-2);border:1px solid var(--sep);border-radius:var(--r-sm);padding:12px 14px;font:inherit;color:var(--label);min-height:48px}
 .watch-binding .input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
-/* Hallmark · existing OpenGym system · nutrition summary / history
- * pre-emit critique: P4 H5 E4 S5 R5 V4 */
-:root{--nutrition-protein:var(--blue);--nutrition-carbs:var(--orange);--nutrition-fat:var(--purple)}
-.nutrition-card{padding:20px}
-.nutrition-card-heading,.nutrition-card-title{display:flex;align-items:center;gap:10px;min-width:0}
-.nutrition-card-heading{justify-content:space-between;gap:8px}
-.nutrition-card-title>.icn{color:var(--acc);font-size:21px;flex-shrink:0}
-.nutrition-card .nutrition-card-heading h2{font-size:17px;font-weight:600;color:var(--label);margin:0}
-.nutrition-card-heading>.btn{flex-shrink:0;white-space:nowrap;font-size:14px;padding:9px 11px}
-.nutrition-period{font-size:12px;color:var(--label-2);white-space:nowrap}
-.nutrition-status{display:flex;align-items:center;gap:5px;color:var(--label-2);font-size:12px;margin:10px 0 0}
-.nutrition-status .icn{color:var(--acc);font-size:14px}
-.nutrition-summary{margin-top:20px}
-.nutrition-energy{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;min-width:0}
-.nutrition-eyebrow{font-size:12px;color:var(--label-2)}
-.nutrition-energy-number{display:flex;align-items:baseline;gap:8px;margin-top:3px;font-variant-numeric:tabular-nums;min-width:0}
-.nutrition-energy-number strong{font-size:clamp(32px,9vw,44px);font-weight:650;line-height:1.12;letter-spacing:-.045em;overflow-wrap:anywhere;min-width:0}
-.nutrition-energy-number>span{font-size:13px;color:var(--label-2)}
-.nutrition-energy-reference{display:flex;flex-direction:column;gap:5px;text-align:right;flex-shrink:0;padding-bottom:4px}
-.nutrition-energy-reference>span{font-size:11px;color:var(--label-2)}
-.nutrition-energy-reference strong{font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
-.nutrition-energy-reference small{font-size:11px;color:var(--label-2);font-weight:400}
-.nutrition-progress{display:block;width:100%;height:4px;appearance:none;-webkit-appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--surface-3);color:var(--nutrient-color,var(--acc));margin-top:10px}
-.nutrition-progress::-webkit-progress-bar{background:var(--surface-3)}
-.nutrition-progress::-webkit-progress-value{background:var(--nutrient-color,var(--acc));border-radius:3px}
-.nutrition-progress::-moz-progress-bar{background:var(--nutrient-color,var(--acc));border-radius:3px}
-.nutrition-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;border-top:var(--hair) solid var(--sep);padding-top:18px;margin-top:22px}
-.nutrition-protein{--nutrient-color:var(--nutrition-protein)}
-.nutrition-carbs{--nutrient-color:var(--nutrition-carbs)}
-.nutrition-fat{--nutrient-color:var(--nutrition-fat)}
-.nutrition-macro{min-width:0}
-.nutrition-macro-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--label-2);white-space:nowrap}
-.nutrition-macro-label i{width:5px;height:5px;border-radius:50%;background:var(--nutrient-color);flex-shrink:0}
-.nutrition-macro-number{display:flex;align-items:baseline;gap:4px;margin:8px 0 5px;font-variant-numeric:tabular-nums}
-.nutrition-macro-number strong{font-size:24px;font-weight:600;letter-spacing:-.025em;overflow-wrap:anywhere;min-width:0}
-.nutrition-macro-number>span{font-size:12px;color:var(--label-2)}
-.nutrition-macro-note{font-size:11px;color:var(--label-2);display:block}
-.nutrition-secondary{margin:16px 0 0;font-size:11px}
-.nutrition-partial{margin:8px 0 0}
-.nutrition-meal-list{border-top:var(--hair) solid var(--sep);margin-top:16px;padding-top:4px}
-.nutrition-meal-preview{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:10px 0;font-size:12px}
-.nutrition-meal-preview small{font-size:10px;color:var(--label-2);font-weight:400}
-.nutrition-meal-preview>span:first-child small{display:block;margin-top:3px}
-.nutrition-meal-description{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--label-2)}
-.nutrition-meal-preview>span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
-.nutrition-card-footer{border-top:var(--hair) solid var(--sep);margin-top:16px;padding-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.nutrition-card-footer>.btn{padding:8px 0;font-size:13px;white-space:nowrap;min-height:44px}
-.nutrition-card-footer>.small{font-size:11px}
-.nutrition-empty{padding:26px 0 10px}
-.nutrition-empty>strong{font-size:20px;font-weight:600;letter-spacing:-.02em}
-.nutrition-empty p{font-size:13px;line-height:1.6;color:var(--label-2);max-width:32em;margin:8px 0 0}
-.nutrition-average{margin-top:22px}
-.nutrition-coverage{font-size:11px;color:var(--label-2);text-align:right;padding-bottom:4px;max-width:110px}
-.nutrition-trend{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:24px}
-.nutrition-trend-day{min-width:0;display:flex;align-items:center;flex-direction:column;gap:8px}
-.nutrition-trend-value{font-size:10px;color:var(--label-2);font-variant-numeric:tabular-nums}
-.nutrition-trend-track{height:76px;width:100%;max-width:32px;display:flex;align-items:flex-end;justify-content:center;border-bottom:var(--hair) solid var(--sep)}
-.nutrition-trend-bar{width:100%;background:var(--acc);border-radius:4px 4px 0 0}
-.nutrition-trend-missing{width:5px;height:5px;border:1px solid var(--label-3);border-radius:50%;margin-bottom:4px}
-.nutrition-trend-zero{width:100%;height:2px;background:var(--acc)}
-.nutrition-trend-date{font-size:11px;color:var(--label-2)}
-.nutrition-chart-key{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--label-2);font-size:10px}
-.nutrition-chart-key>span{display:flex;align-items:center;gap:4px}
-.nutrition-chart-key i{display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--acc)}
-@media(max-width:374px){.nutrition-card{padding:16px}.nutrition-card-title{gap:7px}.nutrition-card .nutrition-card-heading h2{font-size:16px}.nutrition-card-heading>.btn{font-size:13px}.nutrition-macros{gap:10px}.nutrition-macro-number strong{font-size:22px}.nutrition-meal-preview{gap:8px}.nutrition-trend{gap:6px}}
-:root{--nutrition-chart:var(--acc)}
-:root[data-theme="light"]{--nutrition-chart:var(--acc-2);--nutrition-carbs:color-mix(in srgb,var(--orange) 75%,var(--label));--nutrition-fat:color-mix(in srgb,var(--purple) 85%,var(--label))}
-.nutrition-trend-bar,.nutrition-trend-zero,.nutrition-chart-key i{background:var(--nutrition-chart)}
-.nutrition-card .nutrition-macros{align-items:start}
-.nutrition-progress.nutrition-calories{--nutrient-color:var(--nutrition-chart)}
+/* Dashboard card title (components/CardHead.jsx): the usual quiet heading, with the way into the detail page. */
+.card .card-head{margin-bottom:10px}
+.card .card-head:last-child{margin-bottom:0}
+.card-head,.card-head>button{display:flex;align-items:center;gap:6px}
+.card-head>button{flex:1;min-width:0;min-height:32px;margin-block:-8px;text-align:start}
+.card-head-title{flex:1;min-width:0}
+.card-head-meta{flex:none;color:var(--label-3)}
+.card-head>button>.icn{font-size:13px;color:var(--label-3)}
+.card-head>button:active{opacity:.6}
+
+/* Seven days by body part (components/TrainingWeek.jsx). The day columns repeat the rows of the grid. */
+.training-week{
+  --week-rows:20px repeat(9,22px);
+  display:grid;grid-template-columns:minmax(0,auto) repeat(7,minmax(20px,1fr)) auto;grid-template-rows:var(--week-rows);align-items:center;font-size:14px;
+}
+.training-week-part{grid-column:1;padding-inline-end:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.training-day{
+  display:grid;grid-row:1/-1;grid-template-rows:var(--week-rows);align-items:center;justify-items:center;
+  padding:0 3px;border-radius:8px;
+}
+.training-day:active{background:var(--surface-3)}
+.training-day-name{padding-bottom:2px;font-size:11px;color:var(--label)}
+.training-day:disabled .training-day-name{color:var(--label-3)}
+.training-day.is-today .training-day-name{color:var(--acc);font-weight:600}
+.training-day .hm-c{width:100%;max-width:24px;height:16px;border-radius:4px}
+.training-week-since{grid-column:9;padding-inline-start:8px;text-align:end;white-space:nowrap;font-size:12px;color:var(--label-2)}
+.training-week-since.is-never{color:var(--label-3)}
+.hm-c.is-suggested{background:color-mix(in srgb,var(--blue) 24%,var(--surface));box-shadow:inset 0 0 0 1.5px var(--blue)}
+.training-week-key{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:8px;font-size:11px;color:var(--label-2)}
 
 /* Hallmark · component: native health sync · existing OpenGym tokens
  * pre-emit critique: P4 H5 E4 S5 R5 V4 */
@@ -2287,3 +2247,159 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 :root[data-theme="light"] .native-health-sync .native-health-action,
 :root[data-theme="light"] .native-health-sync .health-detail-link{color:var(--label)}
 @media(hover:hover){.native-health-sync .native-health-action:hover:not(:disabled){background:var(--surface-2)}}
+
+/* Records on the set (lib/set-records.js, components/SetRecord.jsx). */
+.setrec{display:flex;align-items:center;gap:6px;min-height:24px;margin:0 0 2px;padding-inline:32px 4px;
+  font-size:12px;line-height:1.3;color:var(--label-2);animation:setrec-in var(--med) var(--ease) both}
+.setrec .icn{flex:none;font-size:13px;color:var(--gold-ink,var(--yellow));animation:setrec-pop 360ms var(--ease) both}
+.setrec b{color:var(--gold-ink,var(--yellow));font-weight:600}
+.setrec span{min-width:0}
+.setrec-hint{display:flex;align-items:center;gap:6px;min-height:22px;margin:0 0 2px;padding-inline:32px 4px;font-size:12px;line-height:1.3;color:var(--label-2)}
+.setrec-hint .icn{flex:none;font-size:12px;opacity:.8}
+.setrec-mark{display:inline-block;margin-inline-start:3px;font-size:12px;color:var(--gold-ink,var(--yellow));vertical-align:-1px}
+@keyframes setrec-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes setrec-pop{0%{transform:scale(.8);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
+@media (max-width:359px){.setrec,.setrec-hint{padding-inline-start:24px}}
+@media (prefers-reduced-motion:reduce){.setrec,.setrec .icn{animation:fade-only var(--fast) ease both}}
+@keyframes fade-only{from{opacity:0}to{opacity:1}}
+
+/* Rep-record table in ExerciseHistory. */
+.reptable{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.reptable th,.reptable td{padding:6px 4px;text-align:start;border-bottom:var(--hair) solid var(--sep)}
+.reptable thead th{font-size:12px;font-weight:500;color:var(--label-2);padding-top:0}
+.reptable tbody th{width:3.5em;font-weight:600;color:var(--label-2)}
+.reptable td:last-child{text-align:end;white-space:nowrap}
+.reptable tr:last-child th,.reptable tr:last-child td{border-bottom:0}
+
+/* Recovery in hours (Stats -> Muscles -> Fatigue). */
+.rec-etas{margin-top:12px;border-top:var(--hair) solid var(--sep);padding-top:8px}
+.rec-etas-h{font-size:12px;font-weight:600;color:var(--label-2);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.rec-eta{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 4px;
+  border:0;border-radius:var(--r-sm);background:none;color:var(--label);font:inherit;font-size:13px;text-align:start;cursor:pointer;
+  font-variant-numeric:tabular-nums;transition:background var(--fast) var(--ease)}
+.rec-eta:active,.rec-eta.on{background:var(--surface-2)}
+.rec-eta .rec-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-eta .rec-t{color:var(--label-2)}
+.rec-eta .rec-at{color:var(--label-2);min-width:5.5em;text-align:end}
+.rec-dot{width:8px;height:8px;border-radius:50%;background:var(--yellow)}
+.rec-dot.fatigued{background:var(--red)}
+
+/* Tools (views/Tools.jsx). */
+.tools-card{padding:14px 14px 12px}
+.tools-h{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:17px;font-weight:600;letter-spacing:-.01em}
+.tools-h .icn{color:var(--acc-ink,var(--acc));font-size:18px}
+.tools-sub{margin:14px 0 6px;font-size:15px;font-weight:600}
+.tools-chips{margin-bottom:10px;flex-wrap:wrap;overflow:visible}
+.tools-chips .chip{flex:none}
+.tools-chips .chip.add{display:inline-flex;align-items:center;gap:4px;color:var(--acc-ink,var(--acc))}
+.tools-result{display:flex;flex-direction:column;gap:2px;padding:6px 0 2px}
+.tools-big{font-size:22px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tools-tiles{margin-bottom:4px}
+.tools-tiles .tile{background:var(--surface-2)}
+.tools-table td:first-of-type{text-align:start}
+.tools-table tbody th{width:auto;white-space:nowrap}
+.tools-time{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.tools-time .stp-l{text-align:start}
+.tools-time input{width:100%;font-variant-numeric:tabular-nums}
+.tools-foot{text-align:center;margin:4px 16px 24px}
+
+/* Back to top (components/ScrollTopButton.jsx). */
+#totop{
+  position:fixed;inset-inline-end:max(16px,calc(50vw - 264px));bottom:calc(80px + var(--sab));z-index:45;
+  width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--acc);border:var(--hair) solid var(--sep-op);
+  box-shadow:0 8px 22px -8px rgba(0,0,0,.5);
+  opacity:0;transform:translateY(10px) scale(.6);visibility:hidden;pointer-events:none;
+  transition:opacity var(--fast),transform var(--med) var(--ease),visibility 0s linear var(--med);
+}
+#totop.on{
+  opacity:1;transform:none;visibility:visible;pointer-events:auto;
+  transition:opacity var(--fast),transform 380ms cubic-bezier(.3,1.5,.5,1),visibility 0s;
+}
+:root[data-theme="light"] #totop{background:var(--surface)}
+#totop:active{transform:scale(.92)}
+#totop:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#totop .icn{font-size:21px;--icon-stroke:2.1}
+body.resting #totop{bottom:calc(172px + var(--sab))}
+body.totop-on #app{padding-bottom:calc(144px + var(--sab))}
+body.totop-on.resting #app{padding-bottom:calc(232px + var(--sab))}
+@media (min-width:900px){
+  #totop,body.resting #totop{inset-inline-end:max(16px,calc(50vw - 540px + var(--pad)));bottom:calc(20px + var(--sab))}
+  body.totop-on #app{padding-bottom:calc(128px + var(--sab))}
+  body.totop-on.resting #app{padding-bottom:calc(220px + var(--sab))}
+}
+
+/* The activity heatmap behind the Android Home header (views/Home.jsx). The seven days fill the
+   space from the top of the screen, where the status bar is hidden, to the first card. Older weeks
+   fade out under the greeting. */
+.home-activity{
+  --hm-cell:calc((var(--sat) + 72px) / 7 - 3px);
+  position:absolute;top:calc(-1 * (var(--sat) + 8px));inset-inline:calc(-1 * var(--pad));
+  overflow:hidden;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to right,transparent 12%,rgba(0,0,0,.3) 45%,#000 78%);
+  mask-image:linear-gradient(to right,transparent 12%,rgba(0,0,0,.3) 45%,#000 78%);
+}
+[dir="rtl"] .home-activity{
+  -webkit-mask-image:linear-gradient(to left,transparent 12%,rgba(0,0,0,.3) 45%,#000 78%);
+  mask-image:linear-gradient(to left,transparent 12%,rgba(0,0,0,.3) 45%,#000 78%);
+}
+.hm-compact{display:flex;justify-content:flex-end;padding:6px var(--pad) 2px}
+.hm-compact .hm-c{width:var(--hm-cell);height:var(--hm-cell)}
+.home-greeting{display:block;position:relative;width:100%;text-align:start}
+.home-greeting:active{opacity:.6}
+.home-greeting .sub{display:block}
+.home-gear{position:relative;display:inline-flex;font-size:17px;color:var(--label-3)}
+
+/* Pull-to-refresh indicator on Home (components/PullToRefresh.jsx). */
+.ptr{position:relative}
+.ptr-slot{
+  display:flex;align-items:center;justify-content:center;
+  overflow:hidden;pointer-events:none;
+  transition:height .22s var(--ease);
+}
+.ptr.is-dragging .ptr-slot{transition:none}
+.ptr-badge{
+  width:36px;height:36px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--surface);border:var(--hair) solid var(--sep);
+  box-shadow:0 2px 10px rgba(0,0,0,.18);
+  transition:transform .16s var(--ease),opacity .16s var(--ease);
+}
+.ptr.is-dragging .ptr-badge{transition:none}
+.ptr-ring{width:22px;height:22px;display:block}
+.ptr-track{fill:none;stroke:var(--surface-2);stroke-width:2.5}
+.ptr-arc{fill:none;stroke:var(--label-2);stroke-width:2.5;stroke-linecap:round;transition:stroke .15s var(--ease)}
+.ptr-slot.is-armed .ptr-arc,.ptr.is-refreshing .ptr-arc{stroke:var(--acc)}
+.ptr.is-refreshing .ptr-ring{animation:ptr-spin .85s linear infinite}
+@keyframes ptr-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .ptr-slot,.ptr-badge{transition:none}
+  .ptr.is-refreshing .ptr-ring{animation-duration:1.8s}
+}
+
+/* Plan → Recent training summary & suggestions (components/RecentTraining.jsx). */
+.plan-candidate-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.plan-candidate-list li{display:grid;gap:2px;padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2)}
+.plan-candidate-list strong{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.plan-recovering{margin-top:14px}
+.plan-recovering .mchip::before{content:"";display:inline-block;width:6px;height:6px;margin-inline-end:6px;border-radius:50%;background:var(--yellow);vertical-align:1px}
+.plan-recovering .mchip.is-fatigued::before{background:var(--red)}
+.plan-recent-head{margin-bottom:10px}
+.plan-recent-head h2{margin:0}
+.plan-recent-map{margin-block:4px 14px}
+.plan-recent-map .bm-v{max-height:230px}
+.plan-groups{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.plan-groups th,.plan-groups td{padding:8px 0;font-weight:400;text-align:end;white-space:nowrap}
+.plan-groups th:first-child{text-align:start}
+.plan-groups tr+tr{border-top:var(--hair) solid var(--sep)}
+.plan-groups td:last-child{padding-inline-start:14px;width:1%;color:var(--label-2);font-size:13px}
+.plan-groups .plan-state-dot{display:inline-block;margin-inline-end:9px;vertical-align:1px}
+.plan-groups .plan-groups-bar{width:34%;padding-inline:12px 8px}
+.plan-groups-bar i{display:block;height:6px;min-width:3px;border-radius:3px;background:var(--acc)}
+.plan-groups .plan-groups-sets{width:1%;min-width:3ch}
+.plan-state-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:12px;color:var(--label-2)}
+.plan-state-legend>span{display:inline-flex;align-items:center;gap:6px}
+.plan-state-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--label-3)}
+.plan-state-dot.is-ready{background:var(--green,var(--acc))}
+.plan-state-dot.is-recovering{background:var(--yellow)}
+.plan-state-dot.is-fatigued{background:var(--red)}

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createPlans} from '../plans.js';
-import {createNutrition} from '../nutrition.js';
+import {createNutrition,appendNutritionUpdate} from '../nutrition.js';
 import {createTraining,appendTrainingUpdate} from '../training.js';
 
 test('deployment direct-save policy covers every account and requested standing notes without bypassing review or destructive confirmation',t=>{
@@ -9,8 +9,7 @@ test('deployment direct-save policy covers every account and requested standing 
  t.after(()=>previous===undefined?delete process.env.PLUGIN_DIRECT_SAVE:process.env.PLUGIN_DIRECT_SAVE=previous);
  const states={};
  const read=u=>states[u.id]||={unit:'kg',_rev:1,_wid:u.id,routines:[],workouts:[]};
- const append=(u,d)=>states[u.id]=appendTrainingUpdate(read(u),d);
- const plans=createPlans({read}),nutrition=createNutrition({read,append}),training=createTraining({read,append,defaultTimezone:'Asia/Taipei'});
+ const plans=createPlans({read}),nutrition=createNutrition({read,append:(u,d)=>states[u.id]=appendNutritionUpdate(read(u),d)}),training=createTraining({read,append:(u,d)=>states[u.id]=appendTrainingUpdate(read(u),d),defaultTimezone:'Asia/Taipei'});
  for(const id of ['alice','bob','new-account']){
   const user={id},grant=id,date='2026-10-23',note={exercise_id:'0293',operation:'append',note:'Rotate the grip slightly forward for comfort.'};
   const workout={name:'Chest',exercises:[{exercise_id:'0293',mode:'reps',sets:[{weight:30,reps:8}]}]};

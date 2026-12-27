@@ -10,10 +10,12 @@
 // Like the demo build, MOBILE is replaced at build time, so all of this folds away in
 // web bundles; the Capacitor plugins are only ever imported behind it.
 import { t, tn } from './i18n-core.js'
-import { isoOf, todayISO } from './format.js'
+import { isoOf, todayISO, weekStartOf } from './format.js'
 import { effectiveRoutineIds } from './history.js'
 import { NUDGE_COPY, lineIndex, nudgeFor, nudgeMinute, toneOf } from './nudge.js'
 import { excusedOn } from './day-notes.js'
+import { nutritionToday } from './nutrition.js'
+import { digestMessage, nextDigestAt } from './weekly-digest.js'
 
 export const MOBILE = import.meta.env.VITE_MOBILE === '1'
 
@@ -169,10 +171,22 @@ export function buildNudgeNotifications(S, now = new Date()) {
   return notifications
 }
 
+// The weekly summary (lib/weekly-digest.js): only the next one, written from the data on the phone
+// now. Every sync rewrites it, and its title names the last day it covers if the week is not over.
+const DIGEST_ID = 3000
+export function buildDigestNotifications(S, now = new Date()) {
+  if (!S?.reminder?.digest) return []
+  const at = nextDigestAt(now, weekStartOf(S))
+  const message = digestMessage(S, isoOf(at), nutritionToday(now))
+  if (!message) return []
+  return [{ id: DIGEST_ID, ...message, largeBody: message.body, schedule: { at, allowWhileIdle: true } }]
+}
+
 // (Re)schedule the workout-day reminder: one one-off notification per future calendar date in
 // the bounded window. Cheap enough to run after any state change — the plan or the reminder time
-// may just have been edited. `interactive` gates the OS permission prompt to the Settings toggle;
-// a background resync never pops a dialog.
+// may just have been edited. The missed-workout nudge and the weekly summary go with it.
+// `interactive` gates the OS permission prompt to the Settings toggle; a background resync never
+// pops a dialog.
 export async function syncReminder(S, interactive = false) {
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications')
@@ -180,13 +194,14 @@ export async function syncReminder(S, interactive = false) {
       ...LEGACY_REMINDER_IDS,
       ...Array.from({ length: REMINDER_WINDOW_DAYS }, (_, d) => ({ id: REMINDER_ID_BASE + d })),
       ...Array.from({ length: NUDGE_WINDOW_DAYS }, (_, d) => ({ id: NUDGE_ID_BASE + d })),
+      { id: DIGEST_ID },
     ] }).catch(() => {})
     const r = S.reminder
-    if (!r?.on) return true
+    if (!r?.on && !r?.digest) return true
     let perm = await LocalNotifications.checkPermissions()
     if (perm.display !== 'granted' && interactive) perm = await LocalNotifications.requestPermissions()
     if (perm.display !== 'granted') return false
-    const notifications = [...buildReminderNotifications(S), ...buildNudgeNotifications(S)]
+    const notifications = [...buildReminderNotifications(S), ...buildNudgeNotifications(S), ...buildDigestNotifications(S)]
     if (notifications.length) await LocalNotifications.schedule({ notifications })
     return true
   } catch (e) { return false }

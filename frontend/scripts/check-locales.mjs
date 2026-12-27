@@ -10,7 +10,7 @@
 // The reference is the union of all locales, not one blessed file: a key added to a
 // single locale then flags the other ten instead of passing unnoticed.
 
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -22,14 +22,32 @@ if (!files.length) {
   process.exit(1)
 }
 
-const locales = new Map()
+// A repeated key is legal JavaScript and the last one wins, so a merge that appends a block of
+// untranslated strings replaces the translations above it. The imported object no longer shows
+// that; only the source does.
+const entry = /^\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*:/
+function repeatedKeys(path) {
+  const seen = new Set(), repeated = new Set()
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    const match = line.match(entry)
+    if (!match) continue
+    const key = new Function(`return ${match[1]}`)()
+    if (seen.has(key)) repeated.add(key)
+    seen.add(key)
+  }
+  return [...repeated]
+}
+
+const locales = new Map(), repeats = new Map()
 for (const file of files) {
   const { default: dict } = await import(pathToFileURL(join(localesDir, file)).href)
   if (!dict || typeof dict !== 'object') {
     console.error(`${file}: no default-exported object`)
     process.exit(1)
   }
-  locales.set(file.replace(/\.js$/, ''), dict)
+  const lang = file.replace(/\.js$/, '')
+  locales.set(lang, dict)
+  repeats.set(lang, repeatedKeys(join(localesDir, file)))
 }
 
 // How many locales carry each key — 1 means the key was added to a single file only,
@@ -65,12 +83,14 @@ for (const [lang, dict] of locales) {
     if (forms) return forms.filter(f => typeof f === 'string' && marks(f) !== marks(k)).map(f => [k, f])
     return typeof v === 'string' && marks(v) !== marks(k) ? [[k, v]] : []
   })
-  if (missing.length || orphans.length || blank.length || mangled.length) {
+  const repeated = repeats.get(lang)
+  if (missing.length || orphans.length || blank.length || mangled.length || repeated.length) {
     failed = true
     console.error(`\n${lang}.js: ${keys.size}/${union.length} keys`)
     for (const k of missing) console.error(`  missing:   ${JSON.stringify(k)}`)
     for (const k of orphans) console.error(`  only here: ${JSON.stringify(k)}`)
     for (const k of blank) console.error(`  blank:     ${JSON.stringify(k)}`)
+    for (const k of repeated) console.error(`  repeated:  ${JSON.stringify(k)}`)
     for (const [k, v] of mangled)
       console.error(`  placeholders: ${JSON.stringify(k)} has [${marks(k) || '—'}], ${JSON.stringify(v)} has [${marks(v) || '—'}]`)
   }

@@ -2,6 +2,7 @@
 // moves with water, salt and the last meal by more than it moves in a month, so the number worth
 // following is the week's mean — the one a single weigh-in on the card cannot give you.
 import { isoOf, weekKey } from './format.js'
+import { LB_KG } from './units.js'
 import { addWeighIn, readingsOf, readingAt, timeOf } from './weigh-ins.js'
 
 /**
@@ -43,6 +44,37 @@ export function weighInAt(b) {
   return t > 0 && isoOf(new Date(t)) === b.d ? t : new Date(b.d + 'T12:00:00').getTime()
 }
 
+const sortedLog = new WeakMap()
+function weighInPoints(log) {
+  const hit = sortedLog.get(log)
+  if (hit && hit.n === log.length) return hit.pts
+  const pts = log.filter(b => (b?.d || Number(b?.t) > 0) && Number(b.w) > 0)
+    .map(b => ({ t: b.d ? weighInAt(b) : Number(b.t), w: Number(b.w) }))
+    .filter(p => Number.isFinite(p.t))
+    .sort((a, b) => a.t - b.t)
+  sortedLog.set(log, { n: log.length, pts })
+  return pts
+}
+
+/**
+ * Body weight at a timestamp from the weigh-in log: exact match, linear interpolation between the
+ * nearest readings on both sides within `maxGapDays`, or the nearest single-side reading within reach.
+ */
+export function bodyweightAt(log, t, maxGapDays = 30) {
+  if (!Array.isArray(log) || !Number.isFinite(t)) return null
+  const pts = weighInPoints(log)
+  if (!pts.length) return null
+  let lo = 0, hi = pts.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (pts[mid].t <= t) lo = mid + 1; else hi = mid }
+  const before = pts[lo - 1] || null, after = pts[lo] || null
+  const limit = maxGapDays * 86400000
+  const nearB = before && t - before.t <= limit ? before : null
+  const nearA = after && after.t - t <= limit ? after : null
+  if (nearB && nearB.t === t) return nearB.w
+  if (nearB && nearA) return nearB.w + (nearA.w - nearB.w) * ((t - nearB.t) / (nearA.t - nearB.t))
+  return (nearB || nearA)?.w ?? null
+}
+
 /**
  * A weigh-in logged into the profile's list, the way the check-in before a workout does it: on the
  * day and at the time it was made, beside that day's others (#859), sorted. Used for the Apple
@@ -52,6 +84,17 @@ export function logWeighIn(s, w, at = Date.now()) {
   const n = Math.round(Number(w) * 10) / 10
   if (!(n > 0)) return false
   return !!addWeighIn(s, { d: isoOf(new Date(at)), at: timeOf(at), w: n, t: at })
+}
+
+/**
+ * The last registered body weight in kg: the body-mass part of a bodyweight exercise's load for
+ * fatigue, estimated effort and structural balance, so all of them read the same set the same way.
+ * Sorted here, unlike `lastBW()` in history.js, which takes the log in order as given.
+ */
+export function bodyweightKgOf(S) {
+  const last = (S.bodyweight || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d))).at(-1)
+  if (!(last?.w > 0)) return null
+  return S.unit === 'lb' ? Number(last.w) * LB_KG : Number(last.w)
 }
 
 // ---- Weekly rate (#759) ----------------------------------------------------------------------

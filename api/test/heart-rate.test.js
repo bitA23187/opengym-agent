@@ -7,7 +7,12 @@ import http from 'node:http'
 import { createHeartRate } from '../heart-rate.js'
 import { withAppleWorkoutTime } from '../heart-rate-time.js'
 import { createWatchCredentials } from '../watch-credentials.js'
-import { parseHeartRate, matchHeartRate, workoutKey, appleWorkoutWindow } from '../heart-rate-data.js'
+import { parseHeartRate, matchHeartRate, workoutKey, appleWorkoutSessions, selectAppleWorkoutWindow } from '../heart-rate-data.js'
+
+const appleWorkoutWindow = (body, workouts) => {
+  const w = workouts.find(w => workoutKey(w) === body.workout_id)
+  return selectAppleWorkoutWindow(appleWorkoutSessions(body, w), w, body.batch === true || body.batch === 'true')
+}
 
 const start = Date.parse('2026-10-22T19:27:48+08:00')
 const end = Date.parse('2026-10-22T21:55:48+08:00')
@@ -184,7 +189,7 @@ test('batch pending is scoped and minimal; skips empty dates, ambiguity and retr
   assert.equal((await h.request('pending', { method: 'POST', body: {} })).status, 401)
   assert.equal((await h.request('pending', { method: 'POST', user: 'alice', body: {} })).status, 200)
   const pending = await h.request('pending', { token, method: 'POST', body: {} })
-  assert.deepEqual(pending.data, { workouts: [{ date: '2026-10-22', workout_id: 'w1' }], pending: 1, skippedAmbiguous: 2 })
+  assert.deepEqual(pending.data, { workouts: [{ date: '2026-10-21', workout_id: 'same2' }, { date: '2026-10-22', workout_id: 'w1' }], pending: 2, skippedAmbiguous: 0 })
   assert.deepEqual((await h.request('pending', { user: 'alice' })).data, pending.data)
   assert.equal((await h.request('pending', { user: 'bob' })).data.skippedAmbiguous, 0)
   const send = payload => h.request('import', { token, method: 'POST', body: { batch: 'true', workout_id: 'w1', ...payload } })
@@ -200,7 +205,8 @@ test('batch pending is scoped and minimal; skips empty dates, ambiguity and retr
   const record = (await h.request('export?workout_id=w1', { user: 'alice' })).data
   assert.equal((await send({ ...body, ...apple })).data.skipped, 'already_imported')
   assert.deepEqual((await h.request('export?workout_id=w1', { user: 'alice' })).data, record)
-  assert.equal((await h.request('pending', { token, method: 'POST', body: {} })).data.pending, 0)
+  assert.deepEqual((await h.request('pending', { token, method: 'POST', body: {} })).data.workouts,
+    [{ date: '2026-10-21', workout_id: 'same2' }])
   await h.request('connection', { method: 'DELETE', user: 'alice' })
   assert.equal((await h.request('pending', { token, method: 'POST', body: {} })).status, 401)
 })
@@ -261,8 +267,14 @@ test('automatic sync keeps a one-minute morning walk out of the evening workout'
   const send = () => h.request('import', { token, method: 'POST', body: input })
   state.workouts = [{ id: 'w1', d: '2026-10-22' }]
   assert.equal((await send()).data.skipped, 'ambiguous_apple_workout')
+  const native = await h.request('import', { token, method: 'POST', body: { ...input, client: 'opengym-healthkit' } })
+  assert.equal(native.data.storedWorkouts, 0)
+  assert.equal(native.data.skipped, 'no_apple_workout')
+  assert.equal(native.data.matchCode, 'ambiguous_apple_workout')
   state.workouts = [{ ...workout, start: Date.parse('2026-10-22T07:59:00+08:00') }]
   assert.equal((await send()).data.skipped, 'ambiguous_apple_workout')
+  assert.equal(appleWorkoutWindow(input, [{ id: 'w1', d: workout.d, start }]).appleWorkoutId, 'evening')
+  assert.throws(() => appleWorkoutWindow(input, [{ id: 'w1', d: workout.d, start: start - 1 }]), { code: 'no_matching_apple_workout' })
   state.workouts = [{ ...workout }]
   assert.equal((await send()).data.added, 1)
   const record = (await h.request('workout?workout_id=w1', { user: 'alice' })).data
@@ -289,21 +301,91 @@ test('uses a recent plugin save only when one Apple workout has just ended', asy
     ended_at: ['2026-10-22T19:55:00+08:00', input.ended_at[1]] }, 'ambiguous_apple_workout')
   check({ ...input, started_at: ['2026-10-22T19:45:00+08:00', input.started_at[1]],
     ended_at: ['2026-10-22T20:06:00+08:00', input.ended_at[1]] }, 'ambiguous_apple_workout')
-  state.workouts[0].pluginSavedAt = Date.parse(input.ended_at[1]) + 3600000
+  state.workouts[0].pluginSavedAt = Date.parse(input.ended_at[1]) + 2 * 3600000
   assert.equal(appleWorkoutWindow(input, state.workouts).appleWorkoutId, 'lift')
   state.workouts[0].pluginSavedAt++
   check(input, 'no_matching_apple_workout')
-  check({ ...input, apple_workout_id: ['lift'], started_at: [input.started_at[1]], ended_at: [input.ended_at[1]] }, 'no_matching_apple_workout')
+  const tooLate = await send(input)
+  assert.equal(tooLate.data.skipped, 'no_apple_workout')
+  assert.equal(tooLate.data.matchCode, 'no_matching_apple_workout')
   state.workouts[0].start = Date.parse(input.started_at[0])
   state.workouts[0].end = Date.parse(input.ended_at[0])
   assert.equal(appleWorkoutWindow(input, state.workouts).appleWorkoutId, 'walk')
   delete state.workouts[0].start
   delete state.workouts[0].end
-  state.workouts[0].pluginSavedAt = savedAt
+  const laterSave = Date.parse(input.ended_at[1]) + 90 * 60000
+  state.workouts[0].pluginSavedAt = laterSave
   assert.equal((await send(input)).data.added, 1)
   const record = (await h.request('workout?workout_id=w1', { user: 'alice' })).data
   assert.equal(record.window.appleWorkoutId, 'lift')
   const saved = h.states.get('alice').workouts[0]
-  assert.equal(saved.pluginSavedAt, savedAt)
+  assert.equal(saved.pluginSavedAt, laterSave)
   assert.equal(saved.end, Date.parse(input.ended_at[1]))
+})
+
+test('batch imports the only Apple workout for a date even when the plugin record was saved much later', async t => {
+  const h = await harness(t), token = await h.connect('alice')
+  const state = h.states.get('alice')
+  state.workouts = [{ id: 'w1', d: workout.d, pluginSavedAt: start }]
+  const input = {
+    ...body, workout_id: 'w1', batch: true, sync_workout_time: true, client: 'opengym-healthkit',
+    apple_workout_id: ['lift', 'lift', 'previous-day'],
+    started_at: ['2026-10-22T19:27:48+08:00', '2026-10-22T19:27:48+08:00', '2026-10-21T19:27:48+08:00'],
+    ended_at: ['2026-10-22T21:55:48+08:00', '2026-10-22T21:55:48+08:00', '2026-10-21T21:55:48+08:00'],
+  }
+  const send = () => h.request('import', { token, method: 'POST', body: input })
+  assert.equal(appleWorkoutWindow(input, state.workouts).appleWorkoutId, 'lift', 'the sole same-day session may end after save')
+  state.workouts[0].pluginSavedAt = start - 60000
+  assert.equal(appleWorkoutWindow(input, state.workouts).appleWorkoutId, 'lift', 'the sole same-day session may start after save')
+  state.workouts[0].pluginSavedAt = Date.parse('2026-10-24T10:00:00+08:00')
+  const saved = await send()
+  assert.equal(saved.data.storedWorkouts, 1)
+  assert.equal(saved.data.added, 2)
+  assert.equal(saved.data.unmatched, 1)
+  assert.equal(saved.data.timeSynced, true)
+  assert.equal((await send()).data.skipped, 'already_imported')
+  assert.equal(h.states.get('alice').workouts[0].start, start)
+})
+
+test('keeps ambiguous Apple samples for manual linking, exclusive selection and undo', async t => {
+  const h = await harness(t), token = await h.connect('alice')
+  const state = h.states.get('alice')
+  const original = [{ id: 'w1', d: workout.d }, { id: 'w2', d: workout.d }]
+  state.workouts = structuredClone(original)
+  const upload = () => h.request('import', { token, method: 'POST', body: {
+    batch: true, client: 'opengym-healthkit', workout_id: 'w1', sync_workout_time: true,
+    apple_workout_id: ['morning', 'evening', 'empty'],
+    started_at: ['2026-10-22T08:00:00+08:00', '2026-10-22T19:00:00+08:00', '2026-10-22T23:00:00+08:00'],
+    ended_at: ['2026-10-22T08:15:00+08:00', '2026-10-22T20:15:00+08:00', '2026-10-22T23:15:00+08:00'],
+    samples: [{ at: '2026-10-22T08:01:00+08:00', bpm: 90 }, { at: '2026-10-22T14:00:00+08:00', bpm: 60 }, { at: '2026-10-22T19:29:01+08:00', bpm: 110 }],
+  } })
+  assert.equal((await upload()).data.skipped, 'ambiguous_date')
+  assert.equal((await upload()).data.storedWorkouts, 0)
+  h.restart()
+  const details = async (id, user = 'alice') => (await h.request('workout?workout_id=' + id, { user })).data
+  const link = (id, body) => h.request('link?workout_id=' + id, { method: 'POST', user: 'alice', body })
+  const [morning, evening] = (await details('w1')).options
+  assert.deepEqual(Object.keys(morning), ['id', 'start', 'end'])
+  assert.equal(evening.end - evening.start, 75 * 60000)
+  assert.equal((await details('w1')).options.length, 2)
+  assert.deepEqual((await details('w1', 'bob')).options, [])
+  assert.equal((await h.request('link?workout_id=w1', { method: 'POST', token, body: { session_id: evening.id } })).status, 401)
+  assert.equal((await link('w1', { session_id: evening.id })).status, 200)
+  const first = await details('w1')
+  assert.deepEqual(first.samples.map(s => s.bpm), [110])
+  assert.deepEqual((await details('w2')).options, [morning])
+  assert.equal((await link('w2', { session_id: evening.id })).status, 409)
+  assert.equal((await link('w1', { session_id: evening.id })).status, 200)
+  assert.equal((await details('w1')).manualLinkId, first.manualLinkId)
+  assert.equal((await link('w1', { unlink_id: first.manualLinkId })).status, 200)
+  assert.equal((await details('w1')).hasStoredData, false)
+  assert.deepEqual((await details('w1')).options, [morning, evening])
+  assert.deepEqual(state.workouts, original, 'manual matching does not change workout metadata')
+  state.workouts.pop()
+  assert.equal((await upload()).data.storedWorkouts, 0, 'undo survives the next automatic sync')
+  assert.equal((await link('w1', { session_id: morning.id })).status, 200)
+  assert.equal((await link('w1', { unlink_id: first.manualLinkId })).status, 409)
+  assert.deepEqual((await details('w1')).samples.map(s => s.bpm), [90])
+  h.app.prune('alice', [])
+  assert.deepEqual((await details('w1')).options, [])
 })

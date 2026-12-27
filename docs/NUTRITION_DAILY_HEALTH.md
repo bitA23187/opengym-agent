@@ -40,7 +40,7 @@ approval remain in force. Cached ChatGPT tool descriptions need a refresh and
 fresh-chat acceptance; server tests do not prove host behavior.
 
 
-本节取代下文历史完成标记规则。首页、详情、图表、日均和周均不再区分完整/尚未记完，也不再依赖旧 nutritionDays。均值按相应营养项已有数值的日期计算，包含真实零值；缺失日期和未知值不填零。某餐营养值未知时，日合计仅包含已知数值并明确说明；全天合计和分餐冲突仍拒绝累计。
+本节取代下文历史完成标记规则。首页、详情、图表、日均和周均不再区分完整/尚未记完，也不再依赖旧 nutritionDays。均值按相应营养项已有数值的日期计算，包含真实零值；缺失日期和未知值不填零。某餐营养值未知时，日合计仅包含已知数值，并在数字前标 ≥；全天合计和分餐冲突仍拒绝累计。
 
 插件不再暴露 completed_dates 或日级 complete 状态，不再要求 GPT 标记一天完成。为兼容缓存旧工具签名的客户端，传入的旧 completed_dates 被忽略且不保存。历史 nutritionDays 元数据只保留兼容存储，界面和统计完全不读取它。无需改写真实饮食记录。明确饮食/目标直接保存的账号偏好、异常追问和目标修改功能保留。
 
@@ -58,7 +58,7 @@ fresh-chat acceptance; server tests do not prove host behavior.
 
 ## 饮食
 
-首页「今日饮食」→「记一餐」；完整记录在 `#/nutrition`，统计页有入口。支持早餐、午餐、晚餐、多次加餐，及没有分餐信息时的一条全天合计。全天合计不能与分餐共存；离线合并产生重叠时提示冲突，不累加出双倍摄入。
+首页「今日饮食」展示当天热量、三大营养素和各餐：每餐一条横条，长度表示热量，按进食时间排序，点击后在底部抽屉查看明细；点击 7 天柱状图可切换日期。完整记录和「记一餐」在 `#/nutrition`，统计页有入口。支持早餐、午餐、晚餐、多次加餐，及没有分餐信息时的一条全天合计。全天合计不能与分餐共存；离线合并产生重叠时提示冲突，不累加出双倍摄入。
 
 每条记录包括日期、餐次、可选时间、食物描述、kcal、蛋白质/碳水/脂肪克数、纯酒精克数，以及数值来源（估算、营养标签、称重估算、GPT 粗估）。未知留空，0 表示确认没有；来源及食物说明用于保存生熟重、用油和份量等估算条件。
 
@@ -156,7 +156,7 @@ v3 在 Repeat with Each 中逐条读取开始、结束、Value 和 Source，先�
 退出所有设备仍使凭证失效。状态中的 `expiresAt` 和 `lifetimeDays` 均为 null。
 本文前面的 v2 到期说明属于历史实现，现由本节取代。
 
-首页 Apple 健康同步与日常健康页沿用现有控件及配色。安装和指标解释放入 ⓘ 弹层；
+首页 Apple 健康同步与日常健康页沿用现有控件及配色。安装说明放入 ⓘ 弹层；
 删除逐日样本/来源文本和日常健康页的凭证管理按钮。健康数据导出/删除收进折叠项。
 
 语法依据：[原生 iOS Health 快捷指令导出记录](https://github.com/viticci/shortcuts-playground-plugin/blob/main/codex/skills/shortcuts-playground/HEALTHKIT.md)

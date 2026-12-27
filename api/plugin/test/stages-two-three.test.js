@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createTraining,appendTrainingUpdate} from '../training.js';
-import {createNutrition} from '../nutrition.js';
+import {createNutrition,appendNutritionUpdate} from '../nutrition.js';
 import {readTrainingLog} from '../training-sessions.js';
 import {createReads} from '../reads.js';
 import {preservePluginState} from '../client-state.js';
@@ -9,7 +9,7 @@ import {bestSetOf} from '../../../frontend/src/lib/onerm.js';
 const user={id:'fixture'},grant='g',timezone='Asia/Taipei',date='2026-10-21';
 const seed=()=>({unit:'kg',_rev:1,_wid:'w',routines:[],workouts:[],week:{},dayPlan:{},customEx:[{id:'climb',n:'Climbing',bp:'back',eq:'wall',activity_type:'climbing'}]});
 function harness(initial=seed()) {
- let state=structuredClone(initial);const read=()=>structuredClone(state),append=(u,d)=>state=appendTrainingUpdate(state,d),training=createTraining({read,append,defaultTimezone:timezone}),nutrition=createNutrition({read,append});
+ let state=structuredClone(initial);const read=()=>structuredClone(state),training=createTraining({read,append:(u,d)=>state=appendTrainingUpdate(state,d),defaultTimezone:timezone}),nutrition=createNutrition({read,append:(u,d)=>state=appendNutritionUpdate(state,d)});
  return {read,training,nutrition,reads:createReads({read}),save:p=>training.save(user,grant,p.draft_id,true,p.confirmation_summary),saveFood:p=>nutrition.save(user,grant,p.draft_id,true,p.confirmation_summary)};
 }
 const food={name:'Milk',basis:{quantity:100,unit:'ml'},nutrients:{calories:35,protein:3.5,carbs:5,fat:0.1},source:'Label',preparation:'as_sold',servings:[{id:'glass',name:'Glass',quantity:250,unit:'ml'}]};
@@ -24,6 +24,15 @@ test('incremental session persists stable IDs, handles reconnect/replay/conflict
  const finish=preview(2,'finish',[{type:'update_set',entry_id:'row',set_id:'first',fields:{reps:11}},{type:'finish'}]);h.save(finish);assert.equal(h.save(finish).already_saved,true);
  assert.equal(h.read().workouts.length,1);assert.equal(h.read().workouts[0].entries[0].sets[0].r,11);assert.equal(h.read().trainingLogs.session1.status,'completed');
  const old={...h.read(),trainingLogs:{}};preservePluginState(h.read(),old);assert.equal(old.trainingLogs.session1.version,3);
+});
+test('split training_session and training_update previews isolate draft kinds',()=>{
+ const h=harness();
+ const sessionDraft=h.training.previewSession(user,grant,{date,timezone,session_update:{session_id:'iso1',expected_version:0,idempotency_key:'s1',operations:[{type:'start',name:'Upper'}]}});
+ assert.throws(()=>h.training.save(user,grant,sessionDraft.draft_id,true,sessionDraft.confirmation_summary,null,'training_update'),/Preview expired or belongs to a different authorization/);
+ assert.equal(h.training.saveSession(user,grant,sessionDraft.draft_id,true,sessionDraft.confirmation_summary).saved,true);
+ const updateDraft=h.training.previewUpdate(user,grant,{date,timezone,day_note:'Good session'});
+ assert.throws(()=>h.training.saveSession(user,grant,updateDraft.draft_id,true,updateDraft.confirmation_summary),/Preview expired or belongs to a different authorization/);
+ assert.equal(h.training.save(user,grant,updateDraft.draft_id,true,updateDraft.confirmation_summary,null,'training_update').saved,true);
 });
 test('climbing routes and treadmill measurements remain structured and outside strength metrics',()=>{
  const h=harness(),p=h.training.preview(user,grant,{date,timezone,workout:{exercises:[{exercise_id:'climb',mode:'climbing',routes:[{route_id:'one',grade:'5.10a',grading_system:'YDS',attempts:2,completed:true},{route_id:'two',attempts:1,completed:false}]},{exercise_id:'0293',mode:'cardio',sets:[{elapsed_seconds:1020,distance_km:1.6,incline_segments:[{start_seconds:0,end_seconds:600,incline_percent:3},{start_seconds:600,end_seconds:1020,incline_percent:5}]}]}]}});h.save(p);

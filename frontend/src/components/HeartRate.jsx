@@ -4,7 +4,9 @@ import { api } from '../lib/api.js'
 import { cachedRead, invalidateRead, refreshRead } from '../lib/read-cache.js'
 import { t } from '../lib/i18n.js'
 import { heartWorkoutKey, heartChartSegments } from '../lib/heart-rate.js'
-import { Button } from './ui.jsx'
+import { menuSheet, confirmSheet } from '../sheets.jsx'
+import Icon from './Icon.jsx'
+import { Row, Section } from './ui.jsx'
 
 const time = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const labelStyle = { fontSize: 11, fill: 'var(--label-2)' }
@@ -35,7 +37,6 @@ function HeartRatePanel({ w, user }) {
   const [data, setData] = useState(() => cachedRead(user, path))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const refreshVersion = useRef(0)
   const refresh = useCallback(async () => {
     if (!user) return
@@ -50,7 +51,7 @@ function HeartRatePanel({ w, user }) {
       }
     } catch (e) { if (version === refreshVersion.current) setError(e.status === 404 ? t('Sync this workout to the server before adding heart rate.') : e.message) }
   }, [user, path, key])
-  useEffect(() => { refresh(); return () => { ++refreshVersion.current } }, [refresh])
+  useEffect(() => { refresh(); return () => { ++refreshVersion.current } }, [refresh, w.d])
   useEffect(() => {
     const resume = () => { if (document.visibilityState !== 'hidden') refresh() }
     window.addEventListener('focus', resume); document.addEventListener('visibilitychange', resume)
@@ -63,7 +64,20 @@ function HeartRatePanel({ w, user }) {
   const clear = () => action(async () => {
     await api(path, { method: 'DELETE' })
     invalidateRead(user, path)
-    setData(null); setDeleting(false); await refresh()
+    setData(null); await refresh()
+  })
+  const changeLink = payload => action(async () => {
+    try {
+      await api(path.replace('/workout?', '/link?'), { method: 'POST', body: JSON.stringify(payload) })
+    } catch (e) {
+      if (e.status === 409) {
+        invalidateRead(user, path)
+        await refresh()
+      }
+      throw e
+    }
+    invalidateRead(user, path)
+    await refresh()
   })
   const exportData = () => action(async () => {
     const result = await api(path.replace('/workout?', '/export?'))
@@ -71,50 +85,49 @@ function HeartRatePanel({ w, user }) {
     const a = document.createElement('a'); a.href = url; a.download = `heart-rate-${w.d}.json`; a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   })
+  const confirmDelete = () => confirmSheet({
+    title: t('Delete heart rate'),
+    message: t('Delete this workout’s imported heart rate? Your workout stays saved.'),
+    confirmText: t('Delete'), danger: true, onConfirm: clear,
+  })
+  const openMenu = () => menuSheet({
+    title: t('Training heart rate'),
+    sections: [{ items: [
+      { icon: 'reset', label: t('Refresh heart rate'), disabled: busy, onClick: refresh },
+      data?.hasStoredData && { icon: 'download', label: t('Export heart rate'), disabled: busy, onClick: exportData },
+      data?.manualLinkId
+        ? { icon: 'undo', label: t('Undo link'), disabled: busy, onClick: () => changeLink({ unlink_id: data.manualLinkId }) }
+        : data?.hasStoredData && { icon: 'trash', label: t('Delete heart rate'), danger: true, disabled: busy, onClick: confirmDelete },
+    ] }],
+  })
   const hasSamples = data?.samples?.length > 0
   const metrics = data?.metrics
+  const options = data?.options || []
   const setEvents = metrics?.logged_set_events ?? data?.logged_set_events ?? []
   const duration = seconds => Number.isFinite(seconds) ? t('{0} min', Math.round(seconds / 6) / 10) : '–'
+  const windowTime = ({ start, end }) => time(start) + '–' + time(end)
   const number = value => Number.isFinite(value) ? Math.round(value * 10) / 10 : '–'
   return <section aria-label={t('Training heart rate')} style={{ margin: '16px 0', padding: '14px 0', borderTop: '1px solid var(--sep)', borderBottom: '1px solid var(--sep)' }}>
-    <div className="row between"><strong>{t('Training heart rate')}</strong><span className="small muted">Apple 健康</span></div>
-    {hasSamples ? <>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, margin: '12px 0 4px' }}>
-        <div><strong>{number(metrics ? metrics.observed_time_mean_bpm : data.summary?.sampleMean)}</strong><div className="small muted">{t(metrics ? 'Observed time average' : 'Sample average')} · bpm</div></div>
-        <div><strong>{number(metrics?.min_bpm ?? data.summary?.min)}–{number(metrics?.max_bpm ?? data.summary?.max)}</strong><div className="small muted">{t('Heart rate range')} · bpm</div></div>
-        <div><strong>{metrics?.sample_count ?? data.summary?.count}</strong><div className="small muted">{t('samples')}</div></div>
-      </div>
-      {metrics && <>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, margin: '12px 0' }}>
-          <div><strong>{number(metrics.sample_mean_bpm ?? data.summary?.sampleMean)}</strong><div className="small muted">{t('Sample average')} · bpm</div></div>
-          <div><strong>{number(metrics.median_bpm)}</strong><div className="small muted">{t('Median heart rate')} · bpm</div></div>
-          <div><strong>{number(metrics.p95_bpm)}</strong><div className="small muted">{t('95th percentile heart rate')} · bpm</div></div>
-          <div><strong>{duration(metrics.workout_elapsed_seconds)}</strong><div className="small muted">{t('Workout elapsed time')}</div></div>
-          <div><strong>{duration(metrics.linked_window_seconds)}</strong><div className="small muted">{t('Linked workout time')}</div></div>
-          <div><strong>{duration(metrics.observed_seconds)}</strong><div className="small muted">{t('Observed heart rate time')}</div></div>
-          <div><strong>{Number.isFinite(metrics.observation_ratio) ? Math.round(metrics.observation_ratio * 100) + '%' : '–'}</strong><div className="small muted">{t('Estimated time coverage')}</div></div>
-          <div><strong>{metrics.gaps_over_threshold ?? '–'}</strong><div className="small muted">{t('Gaps over two minutes')}</div></div>
-          <div><strong>{duration(metrics.largest_gap_seconds)}</strong><div className="small muted">{t('Largest sample gap')}</div></div>
-          <div><strong>{metrics.logged_set_events_count ?? '–'}</strong><div className="small muted">{t('Timestamped set logs')}</div></div>
-          <div><strong>{duration(metrics.longest_set_log_interval_seconds)}</strong><div className="small muted">{t('Longest interval between set logs')}</div></div>
-        </div>
-        <p className="small muted">{t('Coverage estimates time between samples no more than two minutes apart within linked workout windows. It does not measure sensor accuracy or true data completeness.')}</p>
-        <p className="small muted">{t('Server-calculated metrics are also available to ChatGPT. Assess them with training load and perceived effort; they do not establish recovery status on their own.')}</p>
-      </>}
-      <HeartRateChart samples={data.samples} start={data.window?.start ?? w.start} end={data.window?.end ?? w.end} setEvents={setEvents} />
-      {setEvents.length > 0 && <p className="small muted">{t('Short ticks below the curve mark when sets were logged.')}</p>}
-      <p className="small muted">{t('The observed time average weights adjacent samples by elapsed time, includes observed rest, and excludes gaps over two minutes. It is not Apple’s workout average.')}</p>
-      <p className="small muted">{t('Intervals between set logs include doing sets and delayed logging; they are not rest durations. Low heart rate or long logging gaps cannot establish rest, phone use, or training quality.')}</p>
-      <p className="small muted">{t('The sample average is the arithmetic mean of recorded samples, not a time-weighted average. It may differ from Apple’s workout average. Gaps over two minutes are left blank.')}</p>
-    </> : <p className="small muted">{t('No heart rate linked to this workout yet.')}</p>}
-    {data?.window?.sessions?.length > 1 && <p className="small muted">{t('All Apple workouts on this date are linked to this record. Samples between their time windows are excluded.')}</p>}
-    {data?.timeChanged && <p className="small muted">{t('Workout times changed. Only samples within the current times are shown; the export keeps the original data.')}</p>}
-    {error && <p role="alert" className="small" style={{ color: 'var(--red)' }}>{error}</p>}
-    <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-      <Button disabled={busy} onClick={refresh}>{t('Refresh heart rate')}</Button>
-      {data?.hasStoredData && <><Button disabled={busy} onClick={exportData}>{t('Export heart rate')}</Button><Button variant="danger" disabled={busy} onClick={() => setDeleting(true)}>{t('Delete heart rate')}</Button></>}
+    <div className="heart-head">
+      <strong>{t('Training heart rate')}</strong>
+      <span className="small muted">Apple 健康</span>
+      <button type="button" className="iconbtn" aria-label={t('More')} title={t('More')} onClick={openMenu}><Icon name="more" /></button>
     </div>
-    {deleting && <div><p className="small">{t('Delete this workout’s imported heart rate? Your workout stays saved.')}</p><Button variant="danger" disabled={busy} onClick={clear}>{t('Confirm delete')}</Button><Button onClick={() => setDeleting(false)}>{t('Cancel')}</Button></div>}
-
+    {hasSamples ? <>
+      {data.manualLinkId && <div className="heart-link-status" role="status">
+        <span className="small">{t('Apple workout linked')}</span>
+        <span className="small muted">{windowTime(data.window)} · {duration((data.window.end - data.window.start) / 1000)}</span>
+      </div>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, margin: '12px 0 4px' }}>
+        <div><strong>{number(metrics ? metrics.observed_time_mean_bpm : data.summary?.sampleMean)}</strong><div className="small muted">{t('Average')} · bpm</div></div>
+        <div><strong>{number(metrics?.min_bpm ?? data.summary?.min)}–{number(metrics?.max_bpm ?? data.summary?.max)}</strong><div className="small muted">{t('Heart rate range')} · bpm</div></div>
+      </div>
+      <HeartRateChart samples={data.samples} start={data.window?.start ?? w.start} end={data.window?.end ?? w.end} setEvents={setEvents} />
+    </> : options.length > 0 ? <Section className="heart-session-picker" title={t('Synced Apple workouts')}>
+      {options.map(option => <Row key={option.id} icon="heart" iconTint="var(--red)" title={windowTime(option)}
+        subtitle={duration((option.end - option.start) / 1000)} accessory="chevron" disabled={busy}
+        onClick={() => changeLink({ session_id: option.id })} />)}
+    </Section> : <p className="small muted">{t('No heart rate linked to this workout yet.')}</p>}
+    {error && <p role="alert" className="small" style={{ color: 'var(--red)' }}>{error}</p>}
   </section>
 }

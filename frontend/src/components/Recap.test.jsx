@@ -43,6 +43,15 @@ describe('Your week on Home', () => {
     act(() => host.querySelector('[aria-label="Put it away"]').click())
     expect(useStore.getState().S.recapSeen).toBe('w:2026-10-19')
   })
+  it('adds average intake to the card and the sheet once meals are logged', () => {
+    const nutritionEntries = { a: { date: '2026-10-21', meal: 'Lunch', calories: 1800, protein: 120, carbs: null, fat: null, _ts: 1 } }
+    useStore.setState(s => ({ S: { ...s.S, nutritionEntries } }))
+    const host = render(<RecapHomeCard S={useStore.getState().S} />)
+    expect([...host.querySelectorAll('.ss')].map(e => e.textContent)).toContain('Daily average: 1,800 kcal · Protein 120 g')
+    act(() => host.querySelector('.recap-card').click())
+    const sheet = render(useUI.getState().sheets.at(-1).render(() => {}))
+    expect([...sheet.querySelectorAll('.recap-v')].map(e => e.textContent).slice(-2)).toEqual(['1,800 kcal', '120 g'])
+  })
   it('switched off, no card', () => {
     useStore.setState(s => ({ S: { ...s.S, recap: false } }))
     expect(render(<RecapHomeCard S={useStore.getState().S} />).textContent).toBe('')

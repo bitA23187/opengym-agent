@@ -22,7 +22,7 @@ import { isNonLiftingActivity, isPartialSet } from './activity-data.js'
 import { isWarmupRow, isSideSet, hasCompletedWork } from './workout-model.js'
 import { lastEntryFor, modeOf, workoutAt, entryRoutineId } from './history.js'
 import { isAssisted } from './exercises.js'
-import { estimate1RM } from './onerm.js'
+import { estimate1RM, oneRmRepsOf } from './onerm.js'
 import { t, tn } from './i18n-core.js'
 import { fmtNum } from './format.js'
 import { fmtSec } from './history.js'
@@ -69,7 +69,7 @@ export function setTrend(cur, prev, { mode = 'reps', assisted = false, formula }
   // Heavier for fewer reps, or lighter for more: the estimated 1RM decides. Not on an assisted
   // machine (the load is the help, there is no max to estimate): there the help decides.
   if (assisted || !(w > 0) || !(pw > 0)) return { dir: dw, by: 'w', delta: rawW }
-  const a = estimate1RM(w, r, formula), b = estimate1RM(pw, pr, formula)
+  const a = estimate1RM(w, oneRmRepsOf(cur), formula), b = estimate1RM(pw, oneRmRepsOf(prev), formula)
   if (a == null || b == null) return { dir: dw, by: 'w', delta: rawW }
   const de = a - b
   return { dir: Math.abs(de) < 0.05 ? 0 : Math.sign(de), by: 'e1rm', delta: de }

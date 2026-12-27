@@ -776,4 +776,12 @@ describe('anchorsByWorkout and resolveSetRir', () => {
     expect(resolveSetRir({ done: true, w: 80, r: 8 }, null, { id: 'unknown' }, workout, anchors, {}))
       .toBeNull()
   })
+
+  it('uses the same activation reps for the capacity anchor and inferred effort', () => {
+    const set = { done: true, w: 60, r: 16, type: 'restpause', clusters: [{ r: 5 }, { r: 3 }] }
+    const workout = at(SINGLE.id, NOW, [set])
+    const anchors = anchorsByWorkout([workout]).get(workout)
+    expect(anchors.get(SINGLE.id)).toBe(76)
+    expect(resolveSetRir(set, set, workout.entries[0], workout, anchors, {}).rir).toBeCloseTo(0)
+  })
 })

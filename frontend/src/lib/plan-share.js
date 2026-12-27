@@ -20,7 +20,8 @@ import { uid, todayISO, DAYN, weekOrder, weekStartOf, exCount } from './format.j
 import { t, exerciseNameFor, exerciseNameClass, getLang, RTL_LANGS } from './i18n-core.js'
 import { convertWeight } from './units.js'
 import { fmtSpeed, speedUnitOf } from './speed.js'
-import { MUSCLES, inMuscleOrder } from './muscles.js'
+import { clampIncline, hasIncline, clampLevel, hasLevel } from './incline.js'
+import { MUSCLES, MUSCLE_MODEL, inMuscleOrder } from './muscles.js'
 
 const PLAN_FMT = 1
 const WEEK_DAYS = [1, 2, 3, 4, 5, 6, 0]   // every getDay() index; only the reader's own
@@ -73,6 +74,12 @@ function cleanEx(e) {
   if (mode === 'cardio') {
     if (e.min != null) o.min = e.min
     if (e.speed != null) o.speed = e.speed
+    if (hasIncline(e)) o.incline = clampIncline(e.incline)
+    if (hasLevel(e)) o.level = clampLevel(e.level)
+  } else if (mode === 'distance') {
+    o.mode = 'distance'
+    if (e.m != null) o.m = e.m
+    if (e.weight) o.weight = e.weight
   } else if (mode === 'time') {
     // Written out even though 'reps' is the fallback for a non-cardio id: a plan file that
     // dropped the mode would turn a 45-second plank into a 45-rep one at the other end.
@@ -159,7 +166,8 @@ function cleanIntensifier(x) {
 }
 
 // The muscles the map can draw, plus the one label the form gives a cardio exercise.
-const CUSTOM_MUSCLES = new Set([...MUSCLES, 'cardiovascular system'])
+// The whole shoulder ('deltoids') still travels: an exercise nobody split into heads yet (#638).
+const CUSTOM_MUSCLES = new Set([...MUSCLES, 'deltoids', 'cardiovascular system'])
 const muscleList = v => inMuscleOrder([...new Set((Array.isArray(v) ? v : []).filter(m => CUSTOM_MUSCLES.has(m)))])
 
 /** A custom exercise with its own metadata — equipment, muscles, description — in the shape
@@ -178,14 +186,17 @@ function cleanCustom(c) {
   const url = cleanUrl(c.url)
   if (url) o.url = url
   if (typeof c.eq === 'string' && c.eq) o.eq = c.eq
-  const prim = muscleList(c.primaries)
-  const sm = muscleList(c.secondaries).filter(m => !prim.includes(m))
+  // From before the 1.4.5 split (no `mv: 2`, an older app's file or exercise): "Lats & upper back"
+  // was one muscle, so it is both, and what goes on is in the new model and says so.
+  const split = list => (c.mv === MUSCLE_MODEL || !Array.isArray(list) ? list : list.flatMap(m => (m === 'upper-back' ? ['lats', 'upper-back'] : [m])))
+  const prim = muscleList(split(c.primaries))
+  const sm = muscleList(split(c.secondaries)).filter(m => !prim.includes(m))
   // `tg` is the legacy single primary; the form keeps it equal to the first primary.
   const tg = prim[0] || (CUSTOM_MUSCLES.has(c.tg) ? c.tg : '')
   if (tg) o.tg = tg
   if (prim.length) o.primaries = prim
   if (sm.length) o.secondaries = sm
-  if (prim.length || sm.length) o.muscleGroups = [...prim, ...sm]
+  if (prim.length || sm.length) { o.muscleGroups = [...prim, ...sm]; o.mv = MUSCLE_MODEL }
   return o
 }
 
@@ -246,12 +257,14 @@ export function parsePlan(raw, destinationUnit = 'kg') {
       const intens = cleanIntensifier(e.intensifier)
       const rest = cleanRestSec(e.restSec)
       const warmRest = cleanRestSec(e.warmupRestSec)
+      const incline = clampIncline(e.incline)
+      const level = clampLevel(e.level)
       const pyramid = normalizePyramid(e.pyramid)
       const pyramidRest = pyramid.length ? normalizePyramidRest(e.pyramidRest, pyramid.length) : []
       const pyramidWeight = pyramid.length ? normalizePyramidWeight(e.pyramidWeight, pyramid.length) : []
-      const { warmupSets, intensifier, restSec, warmupRestSec, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, ...passthrough } = e
+      const { warmupSets, intensifier, restSec, warmupRestSec, incline: _incline, level: _level, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, ...passthrough } = e
       if (!known.has(passthrough.id)) passthrough.id = canonicalExId(passthrough.id)
-      return convertedExercise({ ...passthrough, ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : {}), ...(warmRest ? { warmupRestSec: warmRest } : {}) }, sourceUnit || destination, destination)
+      return convertedExercise({ ...passthrough, ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : {}), ...(warmRest ? { warmupRestSec: warmRest } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}) }, sourceUnit || destination, destination)
     })
   }))
   return {

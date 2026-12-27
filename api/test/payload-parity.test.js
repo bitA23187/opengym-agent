@@ -20,10 +20,11 @@ tempData();
 const payload = await import('../coach/core/payload.js');
 const { handleFor } = await import('../coach/handle.js');
 
-/* The payload bounds a session note at the app's own cap, so a note the app let the athlete write
-   is never cut on its way to the model. */
-test('the payload\'s NOTE_MAX is the app\'s NOTE_MAX', () => {
-  assert.equal(payload.NOTE_MAX, frontendNoteMax);
+/* The payload bounds a session note at the v1.4.5 2,000-character cap (covering the app's cap),
+   so a note the app let the athlete write is never cut on its way to the model. */
+test('the payload\'s NOTE_MAX covers the app\'s NOTE_MAX', () => {
+  assert.equal(payload.NOTE_MAX, 2000);
+  assert.ok(payload.NOTE_MAX >= frontendNoteMax);
 });
 
 test('isWarmupSet agrees with the frontend isWarmupRow', () => {

@@ -6,7 +6,6 @@ import path from 'node:path';
 import http from 'node:http';
 import {createHash,randomBytes} from 'node:crypto';
 import {createPlugin} from '../server.js';
-import {appendTrainingUpdate} from '../training.js';
 
 test('HTTP/OAuth: body scopes stay separate, metric drafts are account/grant bound, and reduced tokens cannot save global context',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'opengym-capabilities-'));
@@ -14,7 +13,7 @@ test('HTTP/OAuth: body scopes stay separate, metric drafts are account/grant bou
   const users={alice:{id:'alice',name:'Alice',sv:0},bob:{id:'bob',name:'Bob',sv:0}};
   const states=Object.fromEntries(Object.keys(users).map(id=>[id,{unit:'kg',_rev:1,_wid:'w',routines:[],workouts:[],bodyweight:[{d:'2026-10-14',w:id==='alice'?80:65}],measurements:[],week:{},dayPlan:{}}]));
   const plugin=createPlugin({origin,dataDir:dir,auditSink:()=>{},userById:id=>users[id],readSession:req=>users[req.headers.cookie],read:u=>structuredClone(states[u.id]),defaultTimezone:'Asia/Taipei',
-    appendTraining:(u,d)=>states[u.id]=appendTrainingUpdate(states[u.id],d)});
+    persistState:(u,d,reducer)=>states[u.id]=reducer(states[u.id],d)});
   const server=http.createServer(plugin.app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
   t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(dir,{recursive:true,force:true});});
   const base='http://127.0.0.1:'+server.address().port,req=(p,o={})=>fetch(base+p,{redirect:'manual',...o});

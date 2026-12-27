@@ -117,8 +117,14 @@ export function useCoachStatus(active = true) {
       // the job ended, sitting on "thinking…" the whole time.
       if (s?.job && loop.current) { clearTimeout(timer.current); timer.current = setTimeout(loop.current, POLL_MS) }
       return s
-    } catch {
+    } catch (e) {
       if (mine === seq.current) setState(s => ({ ...s, loading: false }))
+      // The server says its Coach is off (503, code off) while this app still holds a config
+      // that says it is on: an admin switched it off since. Asking the config again turns the
+      // Coach screens off and with them this poll.
+      if (e?.status === 503 && e?.data?.code === 'off' && useStore.getState().config?.coach?.enabled) {
+        Promise.resolve(useStore.getState().refreshConfig?.()).catch(() => {})
+      }
       return null
     }
   }, [])

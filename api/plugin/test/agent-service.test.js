@@ -114,6 +114,29 @@ test('custom exercise metadata never survives an account read',()=>{
  const b=harness();assert.ok(!JSON.stringify(b.reads.session({id:'bob'},{timezone:'Asia/Taipei'})).includes('Alice private'));assert.equal(EXIDX['private-custom'],undefined);
 });
 const importInput=()=>({timezone:'Asia/Taipei',date:'2026-10-14',workout:{routine_id:'a',exercises:[{exercise_id:'0293',mode:'reps',sets:[{weight:15,reps:10,failure:true}]}]}});
+test('stale training previews release quota while fresh drafts and saved results remain usable',()=>{
+ const states=new Map([[user.id,seed()],['bob',seed()]]),bob={id:'bob'};
+ const training=createTraining({read:u=>states.get(u.id),append:(u,d)=>{
+   const next=appendTrainingUpdate(states.get(u.id),d);states.set(u.id,next);return next;
+ }});
+ const preview=(u,date='2026-10-14')=>training.preview(u,grant,{...importInput(),date});
+ const save=(u,d)=>training.save(u,grant,d.draft_id,true,d.confirmation_summary);
+ const otherDraft=preview(bob);
+ const saved=preview(user);
+ assert.throws(()=>training.save(user,grant,saved.draft_id,true,'wrong summary'),/confirmation summary/);
+ assert.equal(save(user,saved).saved,true);
+ const drafts=Array.from({length:10},()=>preview(user));
+ assert.throws(()=>preview(user),/Too many pending previews/);
+ const state=states.get(user.id);
+ states.set(user.id,{...state,_rev:state._rev+1,_wid:'external'});
+ assert.throws(()=>save(user,drafts[1]),/Training data changed since preview/);
+ assert.equal(save(user,preview(user,'2026-10-13')).saved,true);
+ assert.throws(()=>save(user,drafts[1]),/Preview expired/);
+ assert.equal(save(user,saved).already_saved,true);
+ assert.equal(save(bob,otherDraft).saved,true);
+ assert.equal(states.get(user.id).workouts.length,2);
+ assert.equal(states.get(bob.id).workouts.length,1);
+});
 test('training correction/deletion preserve IDs, sync tombstones and unrelated data; partial notes preserve omitted fields',()=>{
  const h=harness(),input=importInput();let d=h.training.preview(user,grant,input);h.saveTraining(d);const id=h.read().workouts[0].id;
  assert.equal(h.read().workouts[0].entries[0].sets[0].failure,true);
@@ -176,4 +199,18 @@ test('unilateral dropsets store both limbs and invalid drop structures fail with
   {weight:20,reps:10,type:'dropset',drops:[{weight:25,reps:8}]}, {weight:20,reps:10,type:'dropset',warmup:true,drops:[{weight:15,reps:8}]}]) {
    input.workout.exercises[0].sets=[bad];assert.throws(()=>h.training.preview(user,grant,input));
  }
+});
+
+test('stale plan previews and plan-edit previews release quota after revision advances',async()=>{
+  const {createPlans}=await import('../plans.js');
+  const {appendPlan,appendPlanEdit}=await import('../state.js');
+  let state=seed();
+  const plans=createPlans({read:()=>state,append:(_,d)=>{state=appendPlan(state,d);return {saved:true,revision:state._rev};}});
+  const addInput={unit:'kg',routines:[{name:'Extra',exercises:[{exercise_id:'0293',sets:3,reps:8,weight:60}]}]};
+  const pending=Array.from({length:10},()=>plans.preview(user,grant,addInput));
+  assert.throws(()=>plans.preview(user,grant,addInput),/Too many pending previews/);
+  assert.equal(plans.save(user,grant,pending[0].draft_id,true,pending[0].confirmation_summary).saved,true);
+  const editDraft=plans.previewEdit(user,grant,{routine_id:'a',operations:[{type:'rename_routine',name:'Renamed A'}]});
+  assert.equal(plans.saveEdit(user,grant,editDraft.draft_id,true,editDraft.confirmation_summary,(_,d)=>{state=appendPlanEdit(state,d);return {saved:true,revision:state._rev};}).saved,true);
+  assert.throws(()=>plans.save(user,grant,pending[1].draft_id,true,pending[1].confirmation_summary),/Preview expired/);
 });

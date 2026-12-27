@@ -2,9 +2,9 @@
 
 **给 AI Agent 的入口：[部署与修改指南](docs/AGENT_DEPLOYMENT.md)** · [Agent 工作约定](AGENTS.md) · [维护与验证基线](docs/OPERATIONS.md) · [分享、隐私检查与版本标签](docs/SHARING.md)
 
-本仓库基于 [upstream openGym 1.4.4](https://github.com/DuarteSantos8/openGym)，包含 OAuth/MCP 训练助手、营养与日常健康、iPhone HealthKit 和独立 watchOS 同步扩展。朋友可交给自己的 Agent 部署和修改；使用自己的服务器、账号和数据。
+本仓库基于 [upstream openGym 1.4.5](https://github.com/DuarteSantos8/openGym)，包含 OAuth/MCP 训练助手、营养与日常健康、iPhone HealthKit 和独立 watchOS 同步扩展。朋友可交给自己的 Agent 部署和修改；使用自己的服务器、账号和数据。
 
-- 本仓库：`bitA23187/opengym-agent`；当前源码版本：`agent-v1.4.4`（Plugin 0.9.0）。
+- 本仓库：`bitA23187/opengym-agent`；当前源码版本：`main`（Plugin 0.9.0）。
 - 部署使用 **`docker-compose.agent.yml` + `agent.env.example`**，从本仓库构建扩展版。上游预构建镜像不包含完整扩展。
 - iOS/watchOS 需要自己的 Apple 签名与真机授权；不随网页部署自动启用。
 - 本仓库仅含清理后的源码，不含个人数据、私密配置、签名快捷指令、受单独许可限制的动作媒体或原维护者的部署历史。许可与媒体说明见 [NOTICE.md](NOTICE.md)。
@@ -134,8 +134,9 @@ if you want to try it before installing anything.
 - An [AI coach](docs/AI_COACH.md) that drafts a week of routines and later suggests changes based on
   what you logged. You approve every change. It runs on your server with your own provider key
   (Anthropic, OpenAI, Gemini or any OpenAI-compatible endpoint, Ollama included).
-- An [MCP server](mcp/README.md) so an assistant like Claude Desktop can answer questions about your
-  training history. Read-only and local; not part of the Docker build.
+- The [OAuth HTTP MCP plugin](docs/PRIVATE_PLUGIN.md) connects ChatGPT to your training and
+  nutrition records. The [archived stdio bridge](mcp/README.md) remains available for existing
+  read-only local clients.
 
 The full list of what changed release by release is in the [changelog](CHANGELOG.md).
 

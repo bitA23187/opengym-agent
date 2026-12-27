@@ -1,84 +1,82 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
 import { DEMO } from '../lib/demo.js'
 import { t } from '../lib/i18n.js'
-import { connectionView, actionLabel, syncNowWithToast, pairAgain, connectServer, signInAgain, useOnline } from './ServerSync.jsx'
+import { connectionView, shownStatus, actionLabel, syncNowWithToast, pairAgain, connectServer, signInAgain, useOnline } from './ServerSync.jsx'
 import Icon from './Icon.jsx'
 
-// How long a change may sit unsent while the server is reachable before it is worth a word: the
-// push after an edit, or the one boot owes, lands well within this, and saying "not synced" for
-// every one of them would only teach people to ignore the line.
-export const PENDING_GRACE_MS = 5000
+// How long the connection may be down, with the app in view, before it is worth a word. A phone
+// loses its first request after a pause, a train goes through a tunnel: the store retries on its
+// own (useStore.js), and nearly all of it is over well within this.
+export const PROBLEM_GRACE_MS = 60000
 
-/* The connection, always in view while the app is not connected to a server: offline, the server
-   unreachable or answering with an error (its HTTP code, for whoever runs it), a server that no
-   longer accepts this device, an answer that is not openGym's, and a guest in a browser. A
-   problem cannot be dismissed; it goes when the condition does — or when Settings → "Show
-   connection status" is off, and then a dot on Home says a problem is there. The guest line alone
-   has an ×, which hides it for good (#454): no server is a choice there, not a fault. A phone kept
-   local never sees any of it. The others say what is wrong and that the changes are kept here,
-   with the one thing to do about it (retry, pair again, sign in).
+/* The connection, when it needs the person: a server that no longer accepts this device, a sign-in
+   question still open, changes that have not reached the server for a while, a guest in a browser.
+   An outage with nothing waiting to be sent only gets a dot on Home and on the way to Settings,
+   where the details are: every screen already shows the last synced copy. Settings → "Show
+   connection status" turns the line off and leaves the dot. The guest line alone has an ×, which
+   hides it for good (#454): no server is a choice there, not a fault. A phone kept local never
+   sees any of it.
 
    Pinned under the status bar, above the page and the pinned workout and chat headers, below the
    tab bar, the timer and every sheet. Its height goes into --conn on the root, which the page's
    top padding and those headers add in, so it takes its own room instead of covering a control.
    The public demo has no server by design and says so itself; it never shows there. */
-// What the indicator would say right now, and whether it would say it: shared by the banner and
-// by the dot that stands in for it when the banner is switched off (useConnectionTrouble).
-function useConnection() {
+
+// True once `active` has held for the grace period in view; coming back to the app starts it over.
+function useLasting(active) {
+  const [lasting, setLasting] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    let timer
+    const start = () => {
+      clearTimeout(timer)
+      setLasting(false)
+      if (document.visibilityState !== 'hidden') timer = setTimeout(() => setLasting(true), PROBLEM_GRACE_MS)
+    }
+    start()
+    document.addEventListener('visibilitychange', start)
+    return () => {
+      clearTimeout(timer)
+      setLasting(false)
+      document.removeEventListener('visibilitychange', start)
+    }
+  }, [active])
+  return lasting
+}
+
+// "Show connection status" (#369, #330): on by default, and an older profile without the key
+// reads as on.
+export const showsConnection = S => S?.connStatus !== false
+
+// The quiet "no server" line (#454): a phone kept local or a guest has chosen that, and a line
+// saying so on every screen, for good, is a nag. Its × sets this off; the 'quiet' tone is all it hides.
+export const showsLocalLine = S => S?.connLocal !== false
+
+export default function SyncBanner() {
+  const nav = useNavigate()
+  const S = useStore(s => s.S)
+  const update = useStore(s => s.update)
   const user = useStore(s => s.user)
   const sync = useStore(s => s.sync)
   const guest = useStore(s => s.isGuest())
   const onboarding = useStore(s => s.needsMobileOnboarding)
   const online = useOnline()
-  const [waited, setWaited] = useState(false)
-  const status = sync?.status
-  useEffect(() => {
-    setWaited(false)
-    if (status !== 'pending') return
-    const tm = setTimeout(() => setWaited(true), PENDING_GRACE_MS)
-    return () => clearTimeout(tm)
-  }, [status])
-
+  const status = shownStatus(sync, online)
+  const failing = ['offline', 'error', 'pending'].includes(status)
+  const lasting = useLasting(failing)
   const view = connectionView(sync, { online })
+  const quiet = view?.tone === 'quiet'
   // Signed out on the web, the sign-in screen is the whole app: it hears only that the server
   // ended the session, and that the changes are still here.
-  const show = !DEMO && !onboarding && !!view?.banner && (!!user || guest || status === 'auth') && (status !== 'pending' || waited)
-  return { view, show, user, status }
-}
-
-// "Show connection status" (#369, #330): on by default, and an older profile without the key
-// reads as on. Off hides the banner — for a phone kept local on purpose it is a line that never
-// goes — but a sync that is stuck still has to be noticed somewhere.
-export const showsConnection = S => S?.connStatus !== false
-
-// The quiet "no server" line (#454): a phone kept local or a guest has chosen that, and a line
-// saying so on every screen, for good, is a nag. Its × sets this off; offline, an error or a
-// refusal still show, since only the 'quiet' tone is ever hidden by it.
-export const showsLocalLine = S => S?.connLocal !== false
-
-/* True while the banner is switched off and the connection has a problem worth seeing: offline,
-   the server unreachable or answering with an error, refusing this device, a sign-in question
-   still open, or changes waiting past the grace period. Never for a device with no server at all
-   (a phone kept local, a guest): that is a choice, not a fault. The Home tab and the Settings
-   gear carry a dot for it. */
-export function useConnectionTrouble() {
-  const on = useStore(s => showsConnection(s.S))
-  const { view, show } = useConnection()
-  return !on && show && (view.tone === 'off' || view.tone === 'bad' || view.tone === 'wait')
-}
-
-export default function SyncBanner() {
-  const nav = useNavigate()
-  const on = useStore(s => showsConnection(s.S))
-  const local = useStore(s => showsLocalLine(s.S))
-  const update = useStore(s => s.update)
-  const conn = useConnection()
-  const { view, user, status } = conn
-  const quiet = view?.tone === 'quiet'
-  const show = conn.show && on && (!quiet || local)
+  const due = !DEMO && !onboarding && !!view && (!!user || guest || status === 'auth') && (!failing || lasting)
+  const show = due && !!view.banner && showsConnection(S) && (!quiet || showsLocalLine(S))
+  const trouble = due && !show && ['off', 'bad', 'wait'].includes(view.tone)
   const row = useRef(null)
+
+  useEffect(() => { useUI.setState({ connTrouble: trouble }) }, [trouble])
 
   useLayoutEffect(() => {
     const root = document.documentElement

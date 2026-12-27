@@ -40,6 +40,11 @@ function renderTop() {
   const sheet = useUI.getState().sheets.at(-1)
   return Object.assign(render(sheet.render(() => useUI.getState().closeSheet(sheet.id))), { sheet })
 }
+// The actions of a saved workout are in the ⋯ menu of its sheet.
+const action = (host, label) => {
+  act(() => host.querySelector('button[aria-label="Workout options"]').click())
+  return [...renderTop().querySelectorAll('.menu-item')].find(item => item.querySelector('.tt').textContent === label)
+}
 const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)) }) }
 async function pick(host, count = 1, ingested = count) {
   const input = host.querySelector('.wmedia input[type="file"]')
@@ -78,6 +83,20 @@ afterEach(() => {
 })
 
 describe('a workout\'s photos and videos', () => {
+  it('the detail sheet offers the first one in its menu, and shows the section once it has one', async () => {
+    workoutDetailSheet(S().workouts[0])
+    const host = renderTop()
+    const section = host.querySelector('.wmedia')
+    expect(section.hidden).toBe(true)
+    const opened = vi.spyOn(section.querySelector('input[type="file"]'), 'click').mockImplementation(() => {})
+    const item = action(host, 'Add photo or video')
+    act(() => { item.click() })
+    expect(opened).toHaveBeenCalledTimes(1)
+    await pick(host)
+    expect(section.hidden).toBe(false)
+    expect(host.querySelectorAll('.wmedia-item')).toHaveLength(1)
+  })
+
   it('asks for images and videos, several at once', () => {
     workoutDetailSheet(S().workouts[0])
     const input = renderTop().querySelector('.wmedia input[type="file"]')
@@ -229,14 +248,16 @@ describe('a workout\'s photos and videos', () => {
     useStore.setState(s => ({ S: { ...s.S, workouts: [workout({ media: [refOf(1)] })] } }))
     workoutDetailSheet(S().workouts[0])
     const host = renderTop()
-    act(() => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === 'Delete workout').click())
+    const item = action(host, 'Delete workout')
+    act(() => { item.click() })
     expect(renderTop().textContent).toContain('This removes it from your history for good. Its photo or video is deleted with it.')
   })
 
   it('Delete workout without any says nothing about them', () => {
     workoutDetailSheet(S().workouts[0])
     const host = renderTop()
-    act(() => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === 'Delete workout').click())
+    const item = action(host, 'Delete workout')
+    act(() => { item.click() })
     expect(renderTop().textContent).not.toContain('deleted with it')
   })
 

@@ -6,8 +6,6 @@ import path from 'node:path';
 import http from 'node:http';
 import {createPlugin} from '../server.js';
 import {openStore,hash,random} from '../store.js';
-import {appendPlan,appendPlanEdit} from '../state.js';
-import {appendTrainingUpdate} from '../training.js';
 
 test('HTTP account standing authorization saves food/meal batches and plan changes, while unresolved questions block writes',async t=>{
  const variables=['PLUGIN_PLAN_AUTO_SAVE_USER_IDS','PLUGIN_NUTRITION_AUTO_SAVE_USER_IDS'],previous=variables.map(k=>process.env[k]);
@@ -19,7 +17,7 @@ test('HTTP account standing authorization saves food/meal batches and plan chang
   const token=random();tokens[id]=token;store.data.grants[id]={uid:id,sv:0,client:'fixture',exp:Date.now()+60000};store.data.tokens[hash(token)]={type:'access',grant:id,client:'fixture',scopes:['plan:read','plan:write','nutrition:read','nutrition:write'],exp:Date.now()+60000};
  }
  store.save();
- const plugin=createPlugin({origin:'https://gym.test',dataDir:dir,userById:id=>users[id],readSession:()=>null,read:u=>structuredClone(states[u.id]),append:(u,d)=>{states[u.id]=appendPlan(states[u.id],d);return {saved:true};},appendEdit:(u,d)=>{states[u.id]=appendPlanEdit(states[u.id],d);return {saved:true};},appendTraining:(u,d)=>states[u.id]=appendTrainingUpdate(states[u.id],d),auditSink:()=>{}});
+ const plugin=createPlugin({origin:'https://gym.test',dataDir:dir,userById:id=>users[id],readSession:()=>null,read:u=>structuredClone(states[u.id]),persistState:(u,d,reducer)=>states[u.id]=reducer(states[u.id],d),auditSink:()=>{}});
  const server=http.createServer(plugin.app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(dir,{recursive:true,force:true});});let id=0;
  async function call(name,args,uid='alice'){

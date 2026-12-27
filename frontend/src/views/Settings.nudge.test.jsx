@@ -9,11 +9,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 // The missed-workout nudge lives under the workout-day reminder in Settings → Notifications: a
 // switch, and once it is on, a tone. Both the self-hosted card (web push) and the mobile card
-// (native notifications) carry it, and only while the reminder itself is on.
+// (native notifications) carry it, and only while the reminder itself is on. The weekly summary
+// is a switch of its own beside the reminder.
 const mocks = vi.hoisted(() => {
-  const state = { S: null, MOBILE: false }
+  const state = { S: null, MOBILE: false, config: null }
   state.snapshot = () => ({
     S: state.S,
+    config: state.config,
     user: { id: 'u1', name: 'One' },
     update: mut => {
       const next = structuredClone(state.S)
@@ -64,6 +66,7 @@ let host, root
 beforeEach(() => {
   sheet = null
   mocks.MOBILE = false
+  mocks.config = null
   mocks.S = {
     unit: 'kg', restSec: 90, restPauseSec: 15, sound: false, effort: 'none',
     gifSize: 'full', workouts: [], routines: [], exWeights: {},
@@ -82,11 +85,12 @@ const mount = async () => { await act(async () => { root.render(<Settings page="
 const row = text => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes(text))
 const nudgeRow = () => row('Nudge me when I skip a planned workout')
 const toneRow = () => row('Nudge tone')
-const toggleNudge = async () => {
-  const sw = nudgeRow().querySelector('input[type=checkbox], button, [role=switch]')
+const flip = async rowOf => {
+  const sw = rowOf().querySelector('input[type=checkbox], button, [role=switch]')
   await act(async () => { sw.click() })
   await mount()
 }
+const toggleNudge = () => flip(nudgeRow)
 const choose = async label => {
   act(() => { toneRow().click() })
   expect(sheet).toBeTypeOf('function')
@@ -132,5 +136,27 @@ describe.each([['self-hosted (web push)', false], ['mobile (native)', true]])('S
     mocks.S.reminder = { on: false, time: '08:00', nudge: true }
     await mount()
     expect(nudgeRow()).toBeFalsy()
+  })
+})
+
+describe('Settings — weekly summary', () => {
+  const digestRow = () => row('At 9:00 on the first day of your week')
+
+  it.each([['mobile', true, null], ['web, on a server that sends it', false, { weekly_digest: true }]])('switches on and off without the day reminder: %s', async (_, mobile, config) => {
+    mocks.MOBILE = mobile
+    mocks.config = config
+    mocks.S.reminder = { on: false, time: '08:00' }
+    await mount()
+    await flip(digestRow)
+    expect(mocks.S.reminder).toMatchObject({ on: false, digest: true })
+    expect(mocks.S.reminder.tz).toBeTruthy()
+    await flip(digestRow)
+    expect(mocks.S.reminder.digest).toBe(false)
+  })
+
+  it('is not offered on the web when the server cannot send it', async () => {
+    await mount()
+    expect(nudgeRow()).toBeTruthy()
+    expect(digestRow()).toBeFalsy()
   })
 })

@@ -5,14 +5,16 @@
 // off (S.recap === false); the card's × puts that one away for good (S.recapSeen, its key).
 //
 // The numbers are the performance report's own (lib/report.js reportData over the stretch), so
-// the card, the sheet and the PDF never disagree. A stretch with no workout gets no card at all:
-// nobody needs a recap of a week off.
+// the card, the sheet and the PDF never disagree. Average intake and the muscle groups come from
+// lib/weekly-digest.js, as in the weekly notification. A stretch with neither a workout nor a
+// logged meal gets no card at all: nobody needs a recap of a week off.
 import { reportData } from './report.js'
-import { isoOf, todayISO, weekStartOf } from './format.js'
+import { todayISO, weekStartOf } from './format.js'
 import { streakWeeks } from './history.js'
+import { nutritionToday, shiftNutritionDate } from './nutrition.js'
+import { hasIntake, periodDigest, weekBefore } from './weekly-digest.js'
 
 const dateOf = iso => new Date(iso + 'T12:00:00')
-const addDays = (iso, n) => { const d = dateOf(iso); d.setDate(d.getDate() + n); return isoOf(d) }
 
 export const recapOn = S => S?.recap !== false
 
@@ -24,18 +26,18 @@ export const recapOn = S => S?.recap !== false
 export function recapPeriod(S, today = todayISO()) {
   const d = dateOf(today)
   if (d.getDate() === 1) {
-    const to = addDays(today, -1)
+    const to = shiftNutritionDate(today, -1)
     const from = to.slice(0, 8) + '01'
     return { kind: 'month', from, to, key: 'm:' + from.slice(0, 7) }
   }
   if (d.getDay() === weekStartOf(S)) {
-    const from = addDays(today, -7)
-    return { kind: 'week', from, to: addDays(today, -1), key: 'w:' + from }
+    const { from, to } = weekBefore(today)
+    return { kind: 'week', from, to, key: 'w:' + from }
   }
   return null
 }
 
-/** The numbers of a stretch: workouts, volume, sets, PRs, active days, the streak and the top muscle. */
+/** The numbers of a stretch: workouts, volume, sets, PRs, active days, the streak, the top muscle and the digest. */
 export function recapOf(S, period, today = todayISO()) {
   const R = reportData(S, { range: 'custom', from: period.from, to: period.to, today })
   const top = R.muscles.worked[0] || null
@@ -50,14 +52,15 @@ export function recapOf(S, period, today = todayISO()) {
     streak: streakWeeks(S, today),
     top: top ? { slug: top.slug, name: top.name, sets: top.sets } : null,
     prev: R.prev,
+    digest: periodDigest(S, period, nutritionToday()),
   }
 }
 
-/** The recap Home shows today, or null (off, nothing due, put away, or a stretch without a workout). */
+/** The recap Home shows today, or null (off, nothing due, put away, or nothing logged in the stretch). */
 export function recapDue(S, today = todayISO()) {
   if (!recapOn(S)) return null
   const p = recapPeriod(S, today)
   if (!p || S?.recapSeen === p.key) return null
   const r = recapOf(S, p, today)
-  return r.workouts > 0 ? r : null
+  return r.workouts > 0 || hasIntake(r.digest) ? r : null
 }

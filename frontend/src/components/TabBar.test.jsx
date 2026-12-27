@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TabBar from './TabBar.jsx'
 import { DEF, useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => () => {},
@@ -61,23 +62,19 @@ describe('the tab bar across a store write', () => {
   })
 })
 
-// Settings → "Show connection status" off (#369, #330): a stuck sync shows as a dot on Home, the
-// tab Settings opens from, and the tab's name says it.
+// A connection problem without a banner (SyncBanner.jsx) shows as a dot on Home, the tab Settings
+// opens from, and the tab's name says it.
 describe('the connection dot on Home', () => {
   const home = () => tabs()[0]
-  it('is there for a sync problem only while the banner is switched off', () => {
-    const original = useStore.getState().sync
-    try {
-      useStore.setState({ sync: { status: 'error', lastError: { status: 502 }, pending: true } })
-      act(() => { root.render(<TabBar onStart={() => {}} />) })
-      expect(home().querySelector('.tab-dot')).toBeNull()
-      act(() => { useStore.getState().update(s => { s.connStatus = false }, false) })
-      expect(home().querySelector('.tab-dot')).not.toBeNull()
-      expect(home().getAttribute('aria-label')).toBe('Home, Connection problem')
-      act(() => { useStore.setState({ sync: { status: 'ok', lastError: null, pending: false } }) })
-      expect(home().querySelector('.tab-dot')).toBeNull()
-      expect(home().getAttribute('aria-label')).toBeNull()
-    } finally { useStore.setState({ sync: original }) }
+  it('is there while the connection is in trouble', () => {
+    act(() => { root.render(<TabBar onStart={() => {}} />) })
+    expect(home().querySelector('.tab-dot')).toBeNull()
+    expect(home().getAttribute('aria-label')).toBeNull()
+    act(() => { useUI.setState({ connTrouble: true }) })
+    expect(home().querySelector('.tab-dot')).not.toBeNull()
+    expect(home().getAttribute('aria-label')).toBe('Home, Connection problem')
+    act(() => { useUI.setState({ connTrouble: false }) })
+    expect(home().querySelector('.tab-dot')).toBeNull()
   })
 })
 

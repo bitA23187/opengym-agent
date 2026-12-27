@@ -21,8 +21,9 @@ const run = packs => {
     mkdirSync(join(dir, 'scripts'))
     mkdirSync(join(dir, 'src', 'locales'), { recursive: true })
     copyFileSync(script, join(dir, 'scripts', 'check-locales.mjs'))
+    // A pack given as a string is written as is: an object cannot hold the same key twice.
     for (const [lang, dict] of Object.entries(packs))
-      writeFileSync(join(dir, 'src', 'locales', `${lang}.js`), `export default ${JSON.stringify(dict, null, 2)}\n`)
+      writeFileSync(join(dir, 'src', 'locales', `${lang}.js`), `export default ${typeof dict === 'string' ? dict : JSON.stringify(dict, null, 2)}\n`)
     const r = spawnSync(process.execPath, [join(dir, 'scripts', 'check-locales.mjs')], { encoding: 'utf8' })
     return { code: r.status, out: r.stdout + r.stderr }
   } finally { rmSync(dir, { recursive: true, force: true }) }
@@ -67,6 +68,12 @@ describe('check-locales.mjs', () => {
     const r = run({ de, fr: { Save: 'Enregistrer' } })
     expect(r.code).toBe(1)
     expect(r.out).toContain('missing')
+  })
+
+  it('fails a repeated key, where the last one silently wins', () => {
+    const r = run({ de: { Name: 'Name' }, fr: `{\n  'Name': 'Nom',\n  "Name": "Name",\n}` })
+    expect(r.code).toBe(1)
+    expect(r.out).toContain('repeated:  "Name"')
   })
 
   // The app's own packs, so the suite carries the same check CI does rather than only the rule.

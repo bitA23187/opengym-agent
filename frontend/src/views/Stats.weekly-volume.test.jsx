@@ -28,7 +28,7 @@ vi.mock('../components/BodyMap.jsx', () => ({
 
 const completed = (d, muscle, sets) => ({
   id: `${d}-${muscle}`, d, start: new Date(`${d}T12:00:00`).getTime(),
-  entries: [{ id: `custom-${muscle}`, exercise: { primaries: [muscle], secondaries: [] }, sets: Array.from({ length: sets }, () => ({ done: true })) }],
+  entries: [{ id: `custom-${muscle}`, exercise: { primaries: [muscle], secondaries: [], mv: 2 }, sets: Array.from({ length: sets }, () => ({ done: true })) }],
 })
 const state = over => ({
   unit: 'kg', body: 'male', effort: 'rir', targetW: null, bodyweight: [], exWeights: {},
@@ -89,7 +89,7 @@ describe('Stats — weekly planned vs completed volume', () => {
         completed('2026-09-30', 'upper-back', 6),
         completed('2026-09-30', 'chest', 4),
         completed('2026-09-30', 'calves', 4),
-        completed('2026-09-30', 'deltoids', 2),
+        completed('2026-09-30', 'front-delts', 2),
       ],
     })
     mount()
@@ -103,7 +103,7 @@ describe('Stats — weekly planned vs completed volume', () => {
     expect([...comparison().querySelectorAll('.mchip.miss')].map(item => item.textContent)).toContain('Triceps')
 
     act(() => weeklyToggle().click())
-    expect(renderedMuscles()).toEqual(['biceps', 'upper-back', 'chest', 'calves', 'deltoids', 'triceps'])
+    expect(renderedMuscles()).toEqual(['biceps', 'upper-back', 'chest', 'calves', 'front-delts', 'triceps'])
     expect(weeklyToggle().textContent).toBe('Show less')
     expect(weeklyToggle().getAttribute('aria-expanded')).toBe('true')
     expect(weeklyToggle().querySelector('[data-icon="chevronDown"]')).toBeTruthy()
@@ -118,13 +118,11 @@ describe('Stats — weekly planned vs completed volume', () => {
     expect(weeklyToggle().getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('shows the completed-all-muscles summary after current-week rows', () => {
+  it('lists no untrained muscles once every group has been worked', () => {
     mocks.S = state({ workouts: MUSCLES.map(muscle => completed('2026-09-30', muscle, 1)) })
     mount()
-    const summary = [...comparison().querySelectorAll('.muted.small')]
-      .find(item => item.textContent === 'Every muscle group got some work in this period.')
-    expect(summary).toBeTruthy()
-    expect(isBefore(row(renderedMuscles().at(-1)), summary)).toBe(true)
+    expect(missedHeading()).toBeNull()
+    expect(comparison().querySelector('.mchip')).toBeNull()
   })
 
   it('shows the selected muscle completed/planned ratio below the completed map', () => {
@@ -133,7 +131,7 @@ describe('Stats — weekly planned vs completed volume', () => {
       workouts: [
         completed('2026-09-30', 'chest', 8), completed('2026-09-30', 'biceps', 7),
         completed('2026-09-30', 'upper-back', 6), completed('2026-09-30', 'calves', 5),
-        completed('2026-09-30', 'deltoids', 4),
+        completed('2026-09-30', 'front-delts', 4),
       ],
     })
     mount()
@@ -185,7 +183,7 @@ describe('Stats — weekly planned vs completed volume', () => {
       workouts: [
         completed('2026-09-30', 'chest', 8), completed('2026-09-30', 'biceps', 7),
         completed('2026-09-30', 'upper-back', 6), completed('2026-09-30', 'calves', 5),
-        completed('2026-09-30', 'deltoids', 4),
+        completed('2026-09-30', 'front-delts', 4),
         completed('2026-09-22', 'quadriceps', 9), completed('2026-09-22', 'hamstring', 8),
         completed('2026-09-22', 'gluteal', 7), completed('2026-09-22', 'calves', 6),
         completed('2026-09-22', 'upper-back', 5), completed('2026-09-22', 'biceps', 4),

@@ -12,3 +12,12 @@ test('legacy whole-state writers may roundtrip rich records but cannot erase rou
 test('record deletion and explicit account reset keep existing semantics',()=>{
  const cur=state();assertStructuredStateCompatible(cur,{workouts:[],nutritionEntries:{meal:{_ts:1}}});assertStructuredStateCompatible(cur,{resetAt:1,workouts:[],nutritionEntries:{}});
 });
+test('older nutrition clients cannot erase recorded added sugars from a meal or food profile',()=>{
+ const cur={nutritionEntries:{a:{date:'2026-10-21',added_sugar:0}},foods:{a:{name:'Yogurt',nutrients:{added_sugar:6}}}};
+ const meal=structuredClone(cur);delete meal.nutritionEntries.a.added_sugar;
+ const food=structuredClone(cur);delete food.foods.a.nutrients.added_sugar;
+ for(const incoming of [meal,food]) {
+  assert.throws(()=>assertStructuredStateCompatible(cur,incoming,['food_items_v1']),{code:'client_update_required'});
+  assertStructuredStateCompatible(cur,incoming,['food_items_v1','added_sugar_v1']);
+ }
+});

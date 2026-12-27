@@ -6,12 +6,14 @@ import { useUI } from '../store/useUI.js'
 import { t, tn } from '../lib/i18n.js'
 import { fmtNum, fmtVol, fmtDateRange } from '../lib/format.js'
 import { recapDue, recapOf } from '../lib/recap.js'
+import { intakeLine, trainedLine, missedLine } from '../lib/weekly-digest.js'
 import { recapCardImage } from '../lib/recap-card.js'
 import { printReport } from '../lib/report-print.js'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import ShareCardSheet from './ShareCard.jsx'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
+import { NUTRIENT_LABELS, unitOf } from './NutritionSummary.jsx'
 
 const titleOf = r => (r.kind === 'month' ? t('Your month') : t('Your week'))
 const datesOf = r => fmtDateRange(r.from, r.to, true)
@@ -26,6 +28,9 @@ function tilesOf(r, unit) {
   ]
 }
 const topOf = r => (r.top ? t('Most work: {0}, {1} sets', t(r.top.name), fmtNum(r.top.sets)) : null)
+// What you ate stays out of the shared picture, so these tiles are the sheet's only.
+const intakeTilesOf = ({ digest }) => ['calories', 'protein'].filter(k => digest[k].value != null)
+  .map(k => ({ label: t('Daily average: {0}', t(NUTRIENT_LABELS[k])), value: `${fmtNum(Math.round(digest[k].value))} ${unitOf(k)}` }))
 
 /** One line for the Home card: "4 workouts · 12,300 kg · 2 new bests". */
 function lineOf(r, unit) {
@@ -45,7 +50,8 @@ export function RecapHomeCard({ S }) {
         <div style={{ minWidth: 0 }}>
           <div className="lbl2">{datesOf(r)}</div>
           <div className="ttl">{titleOf(r)}</div>
-          <div className="ss">{lineOf(r, S.unit)}</div>
+          {[r.workouts > 0 && lineOf(r, S.unit), intakeLine(r.digest), missedLine(r.digest)].filter(Boolean)
+            .map(line => <div key={line} className="ss">{line}</div>)}
         </div>
       </div>
       <button type="button" className="iconbtn" aria-label={t('Put it away')} onClick={dismiss}><Icon name="xmark" /></button>
@@ -66,9 +72,11 @@ function RecapSheet({ period, close }) {
     <div className="lbl2">{datesOf(r)}</div>
     <h3 style={{ marginTop: 2 }}>{titleOf(r)}</h3>
     <div className="recap-tiles">
-      {tiles.map(tile => <div key={tile.label} className="recap-tile"><div className="recap-v">{tile.value}</div><div className="small muted">{tile.label}</div></div>)}
+      {[...tiles, ...intakeTilesOf(r)].map(tile => <div key={tile.label} className="recap-tile"><div className="recap-v">{tile.value}</div><div className="small muted">{tile.label}</div></div>)}
     </div>
-    {r.top && <div className="small muted" style={{ margin: '4px 0 14px' }}><Icon name="figureStrength" /> {topOf(r)}</div>}
+    <div className="small muted recap-notes">
+      {[topOf(r), trainedLine(r.digest), missedLine(r.digest)].filter(Boolean).map(line => <p key={line}>{line}</p>)}
+    </div>
     <Button variant="primary" icon="share" onClick={shareImage}>{t('Share as image')}</Button>
     <div style={{ height: 8 }} />
     <Button icon="note" onClick={pdf}>{t('Save as PDF')}</Button>

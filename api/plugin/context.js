@@ -53,9 +53,9 @@ export function prepareContextNotes(s,changes,knownExercise) {
   return updates;
 }
 
-export const noteReadShape={detail_level:detailLevel.default('standard'),query:z.string().trim().max(120).optional(),exercise_id:z.string().min(1).max(64).optional(),
-  from:isoDate.optional(),to:isoDate.optional(),status:z.enum(['active','resolved','all']).default('active'),
-  offset:z.number().int().min(0).max(10000).default(0),limit:z.number().int().min(1).max(100).default(30)};
+export const noteReadShape={detail_level:detailLevel.default('standard').describe("Controls how much note detail is returned."),query:z.string().trim().max(120).optional().describe("Case-insensitive substring of saved note text."),exercise_id:z.string().min(1).max(64).optional().describe("Canonical exercise ID, if narrowing results to one movement."),
+  from:isoDate.optional().describe("Inclusive lower bound for dated notes. Undated context and standing notes remain eligible."),to:isoDate.optional().describe("Inclusive upper bound for dated notes."),status:z.enum(['active','resolved','all']).default('active').describe("Filter note status. Active important global context is always included separately."),
+  offset:z.number().int().min(0).max(10000).default(0).describe("Start at zero, then pass next_offset."),limit:z.number().int().min(1).max(100).default(30).describe("Maximum matched notes per page.")};
 function collectTrainingNotes(s) {
   const all=Object.entries(s.trainingNotes||{}).filter(([,n])=>!n.deleted).map(([id,n])=>({...publicNote(id,n),source:'context',date:null}));
   for(const [exercise_id,text] of Object.entries(s.exNotes||{}))if(text)all.push({id:'standing:'+exercise_id,source:'standing',exercise_id,text,status:'active',date:null});

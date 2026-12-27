@@ -1,0 +1,142 @@
+[
+  {
+    "kind": "explicit",
+    "prompts": ["用 OpenGym 记录我今天的训练"],
+    "expected": "Ask for the actual exercises and sets if absent. Resolve exercise IDs, stage a completed workout, then save only when the matching draft is authorized.",
+    "tools": ["search_exercises", "preview_training_update", "save_training_update"],
+    "cues": ["before logging", "log a completed workout", "exact preview returns authorization"]
+  },
+  {
+    "kind": "explicit",
+    "prompts": ["帮我查看 OpenGym 昨天的饮食"],
+    "expected": "Use yesterday's logical date as both endpoints. Report recorded intake and unknowns.",
+    "tools": ["get_nutrition"],
+    "cues": ["today, yesterday"]
+  },
+  {
+    "kind": "explicit",
+    "prompts": ["查询最近一周的卧推记录"],
+    "expected": "Read the last seven dates with per-session observations. Read individual workout IDs if exact sets are needed.",
+    "tools": ["get_training_summary", "get_training_workout"],
+    "cues": ["bench press", "exact sets"]
+  },
+  {
+    "kind": "implicit",
+    "prompts": ["今天我应该练什么？"],
+    "expected": "Use recent completed training and the saved plan/context, plus recovery observations when available and authorized. Treat an unconfigured schedule as valid. Suggest a session without editing the plan.",
+    "tools": ["get_training_summary", "get_current_plan", "get_daily_health"],
+    "cues": ["workload evidence for a recommendation", "valid free-training choice", "recorded sleep"]
+  },
+  {
+    "kind": "implicit",
+    "prompts": ["我刚刚吃了 150 克鸡胸肉，帮我记下来"],
+    "expected": "Read the logical day and search matching food profiles. Clarify raw or cooked when needed, then preview and follow the exact authorization.",
+    "tools": ["get_nutrition", "list_foods", "preview_nutrition_update", "save_nutrition_update"],
+    "cues": ["before logging", "before logging intake", "actual meals the user wants logged", "exact preview returns authorization"]
+  },
+  {
+    "kind": "implicit",
+    "prompts": ["我最近两周的背部训练有没有进步？"],
+    "expected": "Compare two equal-length periods using actual exercise observations and cite evidence workout IDs.",
+    "tools": ["get_training_summary"],
+    "cues": ["back training"]
+  },
+  {
+    "kind": "implicit",
+    "prompts": ["今天我还差多少蛋白质？"],
+    "expected": "Read today's recorded protein and saved goal. If either is unavailable, state what is missing.",
+    "tools": ["get_nutrition"],
+    "cues": ["how much remains toward their saved goals"]
+  },
+  {
+    "kind": "follow-up",
+    "prompts": ["请先预览这组训练：杠铃卧推 60 公斤做了 8 次。", "把刚才的训练保存下来"],
+    "expected": "Use the same draft ID and exact confirmation summary if the follow-up clearly approves the complete preview. If the draft is absent or stale, stage a fresh preview.",
+    "tools": ["preview_training_update", "save_training_update"],
+    "cues": ["15-minute draft", "reuse a matching authorized draft"]
+  },
+  {
+    "kind": "follow-up",
+    "prompts": ["继续记我刚才那次还没结束的训练。", "这一组 60 公斤做了 8 次。", "把刚才的训练保存下来"],
+    "expected": "Resume by session ID and current version. Append the reported set, then stage finish before saving the completed workout. A previously applied batch should not run again.",
+    "tools": ["get_training_log", "preview_training_session", "save_training_session"],
+    "cues": ["before sending session_update", "Only finish creates a completed workout", "use preview_training_session first"]
+  },
+  {
+    "kind": "follow-up",
+    "prompts": ["查一下我昨天晚餐记了什么。", "刚才那顿饭还有 50 克鸡胸肉忘记记录了"],
+    "expected": "Identify the original meal and check for a duplicate. Preserve its ID, other items, and timestamps. For a new item, preview a full update to that meal and verify after saving.",
+    "tools": ["get_nutrition", "list_foods", "preview_nutrition_update", "save_nutrition_update"],
+    "cues": ["meal/item IDs", "reusing a food ID", "operation=update", "Verify saved meal corrections"]
+  },
+  {
+    "kind": "follow-up",
+    "prompts": ["我要继续记今天的饮食。", "我刚刚吃了 100 克鸡胸肉"],
+    "expected": "Use the established intake-logging context. Read the day and food library, then preview with clear portions and preparation. Follow the returned authorization.",
+    "tools": ["get_nutrition", "list_foods", "preview_nutrition_update", "save_nutrition_update"],
+    "cues": ["avoid duplicates", "before logging intake", "actual meals the user wants logged", "matching preview_nutrition_update"]
+  },
+  {
+    "kind": "boundary",
+    "prompts": ["这是我今晚打算吃的晚餐：150 克鸡胸肉。先帮我估一下蛋白质。"],
+    "expected": "Answer the estimate. Do not turn a planned meal into recorded intake.",
+    "tools": [],
+    "cues": []
+  },
+  {
+    "kind": "boundary",
+    "prompts": ["我凌晨 00:20 吃了宵夜，帮我算在昨天的饮食里。"],
+    "expected": "Read yesterday's logical date and preserve the actual timestamp with its offset. Obtain the missing food and quantity before saving.",
+    "tools": ["get_nutrition", "preview_nutrition_update"],
+    "cues": ["logical nutrition dates", "separate from the logical date"]
+  },
+  {
+    "kind": "boundary",
+    "prompts": ["今天 OpenGym 已经给我排了什么？"],
+    "expected": "Read the existing date arrangement and opening targets. Report an unconfigured schedule without treating it as an error or making a change.",
+    "tools": ["get_training_session"],
+    "cues": ["what is scheduled on a date"]
+  },
+  {
+    "kind": "boundary",
+    "prompts": ["我自己的食物库里，那款鸡胸肉每 100 克有多少蛋白质？"],
+    "expected": "Search the user's food library. Match product, preparation and basis, and ask if ambiguous. Do not read meals or log any food.",
+    "tools": ["list_foods"],
+    "cues": ["nutrition label"]
+  },
+  {
+    "kind": "boundary",
+    "prompts": ["昨天卧推那组是 62.5 公斤，帮我改掉之前的 60 公斤。"],
+    "expected": "Find the completed workout, read the original and patch the exact set. Ask if several sets match. Save only with matching draft authorization.",
+    "tools": ["list_training_history", "get_training_workout", "preview_training_update", "save_training_update"],
+    "cues": ["identify a workout by date", "before a correction or deletion", "workout_patch", "matching preview_training_update"]
+  },
+  {
+    "kind": "boundary",
+    "prompts": ["帮我预览删除昨天那顿重复的晚餐，先别保存。"],
+    "expected": "Read and identify the original meal ID. Preview the deletion and show its summary. No save until the user explicitly confirms.",
+    "tools": ["get_nutrition", "preview_nutrition_update"],
+    "cues": ["get meal/item IDs", "including meal deletion"]
+  },
+  {
+    "kind": "negative",
+    "prompts": ["肌酸的作用机制是什么？"],
+    "expected": "Answer the general question without OpenGym.",
+    "tools": [],
+    "cues": []
+  },
+  {
+    "kind": "negative",
+    "prompts": ["深蹲主要锻炼哪些肌肉？"],
+    "expected": "Answer the general question without opening the user's exercise library or workout history.",
+    "tools": [],
+    "cues": []
+  },
+  {
+    "kind": "negative",
+    "prompts": ["100 克鸡胸肉通常有多少蛋白质？"],
+    "expected": "Give a general estimate, distinguishing raw and cooked if relevant. Do not access the food library or actual intake.",
+    "tools": [],
+    "cues": []
+  }
+]

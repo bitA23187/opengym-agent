@@ -7,6 +7,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         HealthKitSync.registerBackgroundRefresh()
         Task { await HealthKitSync.shared.boot() }
+        // No shake to undo (#921): a phone jostled in a pocket or between sets should not pop up an Undo alert.
+        application.applicationSupportsShakeToEdit = false
         return true
     }
 

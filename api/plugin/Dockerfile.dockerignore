@@ -1,6 +1,16 @@
 **
 !api
 !api/**
+api/test
+api/test/**
+api/scripts
+api/scripts/**
+api/openapi.yaml
+api/Dockerfile
+api/plugin/test
+api/plugin/test/**
+api/plugin/Dockerfile
+api/plugin/Dockerfile.dockerignore
 !frontend
 !frontend/package.json
 !frontend/src

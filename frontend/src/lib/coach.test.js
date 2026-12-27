@@ -86,14 +86,22 @@ describe('plan fingerprint', () => {
     expect(planHash(a)).toBe(planHash(b))
   })
 
-  it('moves for the rep ceiling and the two v1.2.4 flags', () => {
+  it('moves for the rep/set ceilings and the two v1.2.4 flags, and preserves triple progression in server payloads', () => {
     // These are plan fields a user can edit by hand, so a proposal computed before the edit
     // has to read as stale afterwards. They were in canonicalPlan and not in the hash.
     const S = state()
-    for (const [field, value] of Object.entries({ repsMax: 20, bodyweight: false, side: true })) {
+    for (const [field, value] of Object.entries({ repsMax: 20, setsMax: 5, bodyweight: false, side: true })) {
       const edited = state(); edited.routines[0].ex[0][field] = value
       expect(planHash(edited), field).not.toBe(planHash(S))
+      expect(planHash(edited), field + ' server parity').toBe(serverHashPlan(serverPayload.canonicalPlan(edited)))
     }
+    const triple = state()
+    triple.routines[0].prog = 'triple'
+    triple.routines[0].ex[0] = { ...triple.routines[0].ex[0], prog: 'triple', setsMax: 5 }
+    const cleaned = serverPayload.cleanPlan(triple)
+    expect(cleaned.routines[0].prog).toBe('triple')
+    expect(cleaned.routines[0].ex[0].prog).toBe('triple')
+    expect(cleaned.routines[0].ex[0].setsMax).toBe(5)
   })
 
   it('agrees with the server, field for field', () => {

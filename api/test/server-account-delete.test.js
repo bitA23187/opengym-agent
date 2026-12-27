@@ -71,6 +71,10 @@ async function startServer(t, { users: which = ['admin', 'user'], env = {}, seed
 
 test('removes the account and everything attached to it, and ends the session', async t => {
   const h = await startServer(t);
+  const push = uid => fetch(`${h.api}/api/data`, {
+    method: 'PUT', headers: as(uid), body: JSON.stringify({ state: { unit: 'lb', workouts: [] } }),
+  });
+  assert.equal((await push(USER)).status, 200);
   const res = await h.del(USER, { name: 'Mallory', current: GOOD });
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { ok: true });
@@ -86,11 +90,20 @@ test('removes the account and everything attached to it, and ends the session', 
 
   const me = await fetch(`${h.api}/api/me`, { headers: as(USER) });
   assert.equal(me.status, 401, 'a cookie for a deleted account is worthless');
+  assert.equal((await push(USER)).status, 401);
+  assert.equal(fs.existsSync(path.join(h.dataDir, `state-${USER}.json`)), false);
+  assert.equal((await push(ADMIN)).status, 200);
   const ev = h.audit().find(r => r.ev === 'auth.account.delete');
   assert.ok(ev, 'audited');
   assert.equal(ev.uid, USER);
   assert.equal(ev.name, 'Mallory', 'by name, since the id stops meaning anything');
   assert.equal(h.stackFrames(), 0, `no stack traces:\n${h.log}`);
+});
+
+test('the profile upload revalidates the session after reading its body', () => {
+  const source = fs.readFileSync(path.join(API, 'server.js'), 'utf8');
+  const route = source.split("'PUT /api/data': async")[1]?.split(/^ {2}\},$/m)[0] || '';
+  assert.match(route, /const body = await readBody\(req\);\s*(?:\/\/[^\n]*\n\s*)*if \(readSession\(req\) !== user\) return json\(res, 401,/);
 });
 
 test('needs the account name typed back', async t => {

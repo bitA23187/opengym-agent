@@ -192,6 +192,11 @@ describe('relativeSeries: assisted machines', () => {
   it('marks a normal lift as not assisted', () => {
     expect(relativeSeries(state([workout(1000, [entry([done(100, 1)])], 80)]), LIFT)[0].assisted).toBe(false)
   })
+  it('uses activation reps for relative e1rm', () => {
+    const sets = [done(60, 16, { type: 'restpause', clusters: [{ r: 5 }, { r: 3 }] })]
+    const S = state([workout(1000, [entry(sets)], 80)])
+    expect(relativeSeries(S, LIFT)[0].y).toBeCloseTo(76 / 80)
+  })
   it('has no point when the assistance is at or above body weight', () => {
     expect(relativeSeries(state([workout(1000, [{ id: ASSISTED, sets: [done(90, 1)] }], 80)]), ASSISTED)).toEqual([])
   })

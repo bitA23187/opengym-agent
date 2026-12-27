@@ -245,7 +245,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.4</span>
-    <span>100 endpoints</span>
+    <span>101 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -343,7 +343,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, coach: object | null, password_login: always true, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a> }</span></span>
+    <span class="p-desc">Instance flags, plus the Coach block for a signed-in caller.<span class="r-sig">{ invite_only: boolean, allow_guest: boolean, signed_in: boolean, coach: object | null, password_login: always true, default_lang: string, media: <a href="#schema-MediaConfig">MediaConfig</a> }</span></span>
   </div>
     </div>
   </div>
@@ -365,6 +365,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </summary>
   <div class="ep-body">
 <p>Resolves the current session to a user. A paired phone (bearer token) whose token is past half of <code>SESSION_DAYS</code> also receives a fresh <code>token</code> to use from now on; it carries the account's current session version, so &quot;sign out everywhere&quot; revokes it like the old one. Cookie sessions never get one.</p>
+<p>Without a session the answer is <code>401</code>, on every version. The web app reads <code>signed_in</code> in <code>GET /api/config</code> first and does not ask here when that is <code>false</code>, so a guest's start logs no failed request.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 
@@ -2412,7 +2413,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Minimal workouts array (date and workout_id), pending count and skippedAmbiguous count. Same-day multiple OpenGym records are excluded. Maximum 5000 candidates; no stored health data returned.<span class="r-sig">object</span></span>
+    <span class="p-desc">Minimal workouts array (one date and representative missing workout_id per day) and pending date count. skippedAmbiguous is retained for older clients. Maximum 5000 dates. No stored health data returned.<span class="r-sig">object</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -2494,7 +2495,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow">
     <span class="p-name">batch</span>
     <span class="p-type">boolean | &quot;true&quot; | &quot;false&quot;</span>
-    <span class="p-desc">Fill missing records only. Requires workout_id and Apple metadata. Empty Health results, no matching Apple session, already-imported records and multiple OpenGym records on one date return a skipped reason without writing.</span>
+    <span class="p-desc">Requires workout_id and Apple metadata. Prefer known training times. With one OpenGym record without known training times and one Apple session, match by local date. With multiple Apple sessions and only the ChatGPT save time, require a unique session ending in the two hours before the save time and no session still ongoing at the save time. When automatic matching is unsafe, validated Apple windows and their samples are staged for manual linking.</span>
   </div>
   <div class="prow">
     <span class="p-name">workout_id</span>
@@ -2551,7 +2552,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Saved count, added sample count, unmatched and ambiguous counts. Check storedWorkouts; ok alone does not imply a match.<span class="r-sig">object</span></span>
+    <span class="p-desc">Saved count, added sample count, unmatched and ambiguous counts. Check storedWorkouts; ok alone does not imply a match. Batch responses with skipped=no_apple_workout can include matchCode (workout_date_mismatch, no_matching_apple_workout, or ambiguous_apple_workout for native clients).<span class="r-sig">object</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">400</span>
@@ -2593,7 +2594,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">Samples with epoch milliseconds, legacy summary, canonical server metrics, interpretation, source, importedAt, hasStoredData and timeChanged; no-store. Metrics include sample/time means, sample median/P95, duration, estimated time coverage, gaps, five-minute curve bins and optional set-log events. New imports precompute a versioned source-bound cache. Old records use a bounded memory cache without rewriting history. Observed rest stays in averages; missing gaps over 120 seconds are not interpolated. Set-log intervals are not measured rest. Web and Plugin share this calculator.<span class="r-sig">object</span></span>
+    <span class="p-desc">Samples with epoch milliseconds, legacy summary, canonical server metrics, interpretation, source, importedAt, hasStoredData and timeChanged; no-store. Unlinked workouts can include options with an opaque id and Apple start/end timestamps. Manually linked workouts include manualLinkId for undo. Metrics include sample/time means, sample median/P95, duration, estimated time coverage, gaps, five-minute curve bins and optional set-log events. New imports precompute a versioned source-bound cache. Old records use a bounded memory cache without rewriting history. Observed rest stays in averages; missing gaps over 120 seconds are not interpolated. Set-log intervals are not measured rest. Web and Plugin share this calculator.<span class="r-sig">object</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -2632,6 +2633,50 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">Account-owned workout not found.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-linkWorkoutHeartRate">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/heart-rate/link</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Link a synced Apple workout or undo a manual link</span>
+  </summary>
+  <div class="ep-body">
+<p>Uses the signed-in account. A staged session can be linked to one workout. Undo preserves the uploaded samples and the workout's existing start and end.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">workout_id<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Link or undo applied.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">Invalid link request.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Account-owned workout not found.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc">The session is unavailable or the current link has changed.</span>
   </div>
     </div>
   </div>
@@ -2736,8 +2781,8 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow">
     <span class="p-name">capabilities</span>
-    <span class="p-type">(&quot;structured_training_v1&quot; | &quot;food_items_v1&quot;)[]</span>
-    <span class="p-desc">Declares support for editing structured activity fields and food-item snapshots. Legacy clients can roundtrip opaque records, but writes that would erase or reinterpret these fields are refused with 426.</span>
+    <span class="p-type">(&quot;structured_training_v1&quot; | &quot;food_items_v1&quot; | &quot;added_sugar_v1&quot;)[]</span>
+    <span class="p-desc">Declares support for editing structured activity fields, food-item snapshots and added sugars. Legacy clients can roundtrip opaque records, but writes that would erase or reinterpret these fields are refused with 426.</span>
   </div>
   <div class="prow">
     <span class="p-name">stamped</span>
@@ -3160,6 +3205,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </summary>
   <div class="ep-body">
 <p>The body is the raw file; <code>Content-Type</code> must be one of the seven types below and <code>Content-Length</code> is optional (chunked uploads are capped while they stream). The path names the SHA-256 of the bytes, and the file is stored only if they hash to it. Idempotent: uploading a file the server already has answers 200 with <code>existed: true</code>.</p>
+<p>Optional header <code>X-OpenGym-Account</code>: the account id the upload is meant for. When it is not the session's account (the browser signed in as someone else meanwhile) the upload is refused with 409 <code>account-mismatch</code> and nothing is stored.</p>
 <p>What is stored is decided by the file's first bytes, not by the declared type. The declared type only has to be in the same category, a still (JPEG, PNG, WebP, GIF) or a video (MP4, MOV, WebM): a JPEG declared as a GIF is stored as the JPEG it is, a video declared as an image is refused. The cap of the kind the bytes turned out to be applies (<code>MEDIA_IMAGE_MAX_MB</code>, <code>MEDIA_GIF_MAX_MB</code>, <code>MEDIA_VIDEO_MAX_MB</code>), and an MP4 or MOV must be a well-formed file no longer than <code>MEDIA_VIDEO_MAX_SEC</code> (+1 s), read from its headers. HEIC/AVIF, SVG, HTML and every other type are refused; the app converts HEIC photos before uploading. The server never decodes or alters a file: the app has already re-encoded photos and removed video metadata on the device.</p>
 <p>Checked in this order: session (401), the hourly budget and at most two uploads at once per profile (429), the declared type (415), a declared length over the cap (413 before a byte is read), already stored (200), the quota (413 <code>media-quota</code>; files the profile already dropped get one hour instead of the grace to make room), free disk (507), then while and after streaming: size (413), hash (400), sniffed type (415), sniffed cap (413), video checks (415/413). No bytes for 60 s ends the upload with 408. A refused upload is read and discarded up to twice its cap, so the answer reaches the client.</p>
 <p>A new file that the profile's state does not reference yet starts its grace period at once, so a state push that never comes does not keep it forever.</p>
@@ -3221,6 +3267,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </summary>
   <div class="ep-body">
 <p>The app sends every hash its state references and uploads only what comes back, so the same call moves a guest's files into a new account, a phone's into its pairing, a backup's into the server, and re-sends a file the sweep removed while a device still had it. Answered from the caller's own folder only.</p>
+<p>Takes the same optional <code>X-OpenGym-Account</code> header as the upload: another account than the session's answers 409 <code>account-mismatch</code>.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 <p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
@@ -3331,6 +3378,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </summary>
   <div class="ep-body">
 <p>What the Coach screen polls. Also the only place a proposal past its 14-day expiry is retired. A phone that stays closed never polls, so nothing else would notice.</p>
+<p>On an instance with no Coach the answer is <code>503</code> with <code>code: off</code>, on every version. The app does not poll there: the <code>coach</code> key of <code>GET /api/config</code> already says there is none.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 

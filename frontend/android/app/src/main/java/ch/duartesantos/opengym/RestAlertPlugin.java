@@ -19,6 +19,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  *   await RestAlert.schedule({ id, at, title, sound, tone, classic, vibrate, channelId, visibility, importance, localOnly });
  *   await RestAlert.cancel({ id });
  *   await RestAlert.buzz({ pattern: [200, 100, 200] });   // navigator.vibrate's shape, as an alarm
+ *   await RestAlert.speak({ text, lang, rate, pitch, voice, flush });   // a spoken cue, music ducks (SpeechCue)
+ *   await RestAlert.voices();                            // { voices: [{ id, name, lang, online }] }
+ *   await RestAlert.hush();
  */
 @CapacitorPlugin(name = "RestAlert")
 public class RestAlertPlugin extends Plugin {
@@ -70,7 +73,7 @@ public class RestAlertPlugin extends Plugin {
             call.reject("at must be in the future");
             return;
         }
-        RestAlert.setAccentColor((int) number(call, "accent", 0xFF30D158L), (int) number(call, "ink", 0xFF000000L));
+        RestAlert.setAccentColor((int) number(call, "accent", 0xFFA3E635L), (int) number(call, "ink", 0xFF0C0E12L));
         RestAlert.setLabels(
                 call.getString("pause", "Pause"),
                 call.getString("resume", "Resume"),
@@ -93,7 +96,11 @@ public class RestAlertPlugin extends Plugin {
                 call.getString("importance", "high"),
                 Boolean.TRUE.equals(call.getBoolean("localOnly", Boolean.FALSE)),
                 call.getString("countdownTitle", "Rest"),
-                number(call, "totalMs", 0)
+                number(call, "totalMs", 0),
+                // Timed holds that run themselves: the alerts after this one, and whether this one
+                // shows the rest's countdown card (a count-in or a hold does not).
+                cuesOf(call),
+                !Boolean.FALSE.equals(call.getBoolean("countdown", Boolean.TRUE))
         );
         call.resolve();
     }
@@ -134,6 +141,15 @@ public class RestAlertPlugin extends Plugin {
             call.reject("no context");
             return;
         }
+        // `at`: the end of the rest or hold this tone is for. When the alarm already rang it (the
+        // page thawed after a lock or an app switch and caught up), once is enough (#1007).
+        long at = number(call, "at", 0);
+        if (at > 0 && !RestAlert.claimForPage(at)) {
+            JSObject res = new JSObject();
+            res.put("skipped", true);
+            call.resolve(res);
+            return;
+        }
         RestAlert.playNow(ctx.getApplicationContext(), call.getString("kind", "chime"));
         call.resolve();
     }
@@ -162,19 +178,21 @@ public class RestAlertPlugin extends Plugin {
             return;
         }
         Context app = ctx.getApplicationContext();
+        long leftMs = number(call, "leftMs", 0);
+        long totalMs = number(call, "totalMs", 0);
         RestAlert.cancelAlarmOnly(app, (int) number(call, "id", RestAlert.NOTIFICATION_ID));
         Intent i = new Intent(app, RestTimerService.class);
         i.setAction(RestAlert.ACTION_HOLD);
-        i.putExtra("leftMs", number(call, "leftMs", 0));
-        i.putExtra("totalMs", number(call, "totalMs", 0));
+        i.putExtra("leftMs", leftMs);
+        i.putExtra("totalMs", totalMs);
         try { app.startService(i); } catch (Exception ignored) { /* no countdown on screen to hold */ }
         call.resolve();
     }
 
     @PluginMethod
     public void setAccent(PluginCall call) {
-        int color = (int) number(call, "accent", 0xFF30D158L);
-        int ink = (int) number(call, "ink", 0xFF000000L);
+        int color = (int) number(call, "accent", 0xFFA3E635L);
+        int ink = (int) number(call, "ink", 0xFF0C0E12L);
         RestAlert.setAccentColor(color, ink);
         Context ctx = getContext();
         if (ctx != null) {
@@ -185,6 +203,13 @@ public class RestAlertPlugin extends Plugin {
             try { ctx.startService(i); } catch (Exception ignored) { /* no rest running */ }
         }
         call.resolve();
+    }
+
+    /** The `cues` array ({ dt, title }) as JSON for the alarm's intent, or "" for none. */
+    private static String cuesOf(PluginCall call) {
+        JSArray cues = call.getArray("cues");
+        if (cues == null || cues.length() == 0) return "";
+        return cues.toString();
     }
 
     // PluginCall.getLong only accepts a Long, and a JS timestamp often arrives as a Double

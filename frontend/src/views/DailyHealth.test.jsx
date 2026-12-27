@@ -74,7 +74,6 @@ it('does not request credentials and keeps per-day sample prose out of the trend
  expect(host.textContent).not.toContain('PRIVATE SOURCE')
  expect(host.textContent).not.toContain('91 samples')
  expect(host.textContent).not.toContain('Daily median')
- expect(host.querySelector('[aria-label="Information about Sleep and recovery"]')).not.toBeNull()
  expect(host.querySelector('textarea')).toBe(null)
  expect(host.querySelector('a[href*="daily-health/v5"]').href).toContain('/daily-health/v5/')
 })

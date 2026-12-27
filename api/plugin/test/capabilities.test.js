@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createPlans } from '../plans.js';
 import { appendPlan,appendPlanEdit } from '../state.js';
 import { createTraining,appendTrainingUpdate } from '../training.js';
-import { createBodyMetrics } from '../body-metrics.js';
+import { createBodyMetrics,appendBodyUpdate } from '../body-metrics.js';
 import { createReads } from '../reads.js';
 import { readTrainingNotes,trainingContext } from '../context.js';
 import { trainingVersions } from '../workout-patch.js';
@@ -15,8 +15,8 @@ import { mergeStates } from '../../../frontend/src/lib/sync-merge.js';
 const user={id:'alice'},grant='alice-grant',timezone='Asia/Taipei',today=()=>localToday(timezone);
 const seed=()=>({unit:'kg',routines:[{id:'a',name:'A',ex:[{id:'0293',sets:3,reps:10,weight:12,prog:'off'},{id:'0025',sets:2,reps:8,weight:40,prog:'off'}]}],workouts:[],customEx:[],week:{},dayPlan:{},_rev:1,_wid:'w',unknown:{keep:true}});
 function harness(initial=seed()) {
-  let state=structuredClone(initial);const read=()=>structuredClone(state),append=(u,d)=>state=appendTrainingUpdate(state,d);
-  const training=createTraining({read,append,defaultTimezone:timezone}),body=createBodyMetrics({read,append});
+  let state=structuredClone(initial);const read=()=>structuredClone(state);
+  const training=createTraining({read,append:(u,d)=>state=appendTrainingUpdate(state,d),defaultTimezone:timezone}),body=createBodyMetrics({read,append:(u,d)=>state=appendBodyUpdate(state,d)});
   const plans=createPlans({read,append:(u,d)=>{state=appendPlan(state,d);return {saved:true};}});
   return {read,training,body,plans,set:s=>state=s,reads:createReads({read}),
     save:d=>training.save(user,grant,d.draft_id,true,d.confirmation_summary),saveBody:d=>body.save(user,grant,d.draft_id,true,d.confirmation_summary),

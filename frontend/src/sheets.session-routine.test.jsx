@@ -27,6 +27,12 @@ function renderTop() {
 }
 
 const button = (host, label) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label)
+// The actions of a saved workout are in the ⋯ menu of its sheet.
+const action = (host, label) => {
+  act(() => { host.querySelector('button[aria-label="Workout options"]').click() })
+  const menu = renderTop()
+  return [...menu.querySelectorAll('.menu-item')].find(item => item.querySelector('.tt').textContent === label)
+}
 
 describe('WorkoutDetail — save as routine', () => {
   let navigated
@@ -46,9 +52,8 @@ describe('WorkoutDetail — save as routine', () => {
     const saved = workout()
     useStore.setState(s => ({ S: { ...s.S, workouts: [saved] } }))
     const host = (workoutDetailSheet(saved), renderTop())
-    expect(button(host, 'Save as routine')).toBeTruthy()
-
-    act(() => { button(host, 'Save as routine').click() })
+    const item = action(host, 'Save as routine')
+    act(() => { item.click() })
     const confirm = renderTop()
     expect(confirm.textContent).toContain('Create an independent routine')
     expect(useStore.getState().S.routines).toHaveLength(0)

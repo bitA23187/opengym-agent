@@ -79,9 +79,9 @@ describe('muscle names in the rows and tags (QA C9)', () => {
     exConfigSheet(EXIDX.cqa1, null, vi.fn())
     const tags = h => [...h.querySelectorAll('.tag')].map(e => e.textContent.trim())
     expect(tags(renderTop())).toEqual(['Glutes', 'barbell', 'Forearms', 'Hip flexors'])
-    // #207 Olympic lifts list their secondaries as map ids ('forearm', 'deltoids').
+    // #207 Olympic lifts list their secondaries as map ids ('forearm', 'front-delts').
     exConfigSheet(EXIDX['0648'], null, vi.fn())
-    expect(tags(renderTop())).toEqual(['hamstrings', 'barbell', 'Calves', 'Forearms', 'Shoulders'])
+    expect(tags(renderTop())).toEqual(['hamstrings', 'barbell', 'Calves', 'Forearms', 'Front delts'])
   })
 
   it('translates them in German too — "forearm" was staying English', () => {
@@ -89,7 +89,7 @@ describe('muscle names in the rows and tags (QA C9)', () => {
     seed(custom())
     exConfigSheet(EXIDX['0648'], null, vi.fn())
     const tags = [...renderTop().querySelectorAll('.tag')].map(e => e.textContent.trim())
-    expect(tags).toEqual(['Beinbeuger', 'Langhantel', 'Waden', 'Unterarme', 'Schultern'])
+    expect(tags).toEqual(['Beinbeuger', 'Langhantel', 'Waden', 'Unterarme', 'Vordere Schulter'])
     exercisePicker(vi.fn())
     const host = renderTop()
     act(() => type(host.querySelector('input.input'), 'QA Custom'))
@@ -97,15 +97,16 @@ describe('muscle names in the rows and tags (QA C9)', () => {
   })
 
   // The dataset's cardio target "cardiovascular system" is both a map id and a translated key
-  // of its own. Routing it through MUSCLE_NAME must not cost it its translation: the 29
-  // built-in cardio exercises read "Herz-Kreislauf" in German, never "Cardiovascular system".
-  it('keeps the cardio target translated (burpee, de)', () => {
+  // of its own. Routing it through MUSCLE_NAME must not cost it its translation: the built-in
+  // cardio exercises read "Herz-Kreislauf" in German, never "Cardiovascular system".
+  // (Marching on spot, since burpees count reps in v1.4.5.)
+  it('keeps the cardio target translated (marching on spot, de)', () => {
     _setLangState('de', de, null, null)
     exercisePicker(vi.fn())
     const host = renderTop()
-    act(() => type(host.querySelector('input.input'), 'burpee'))
-    expect(rowFor(host, 'burpee').querySelector('.ss').textContent).toBe('Herz-Kreislauf · Körpergewicht')
-    exConfigSheet(EXIDX['1160'], null, vi.fn())
+    act(() => type(host.querySelector('input.input'), 'marching on spot'))
+    expect(rowFor(host, 'marching on spot').querySelector('.ss').textContent).toBe('Herz-Kreislauf · Körpergewicht')
+    exConfigSheet(EXIDX['4420'], null, vi.fn())
     const tags = [...renderTop().querySelectorAll('.tag')].map(e => e.textContent.trim())
     expect(tags).toEqual(['Cardio', 'Herz-Kreislauf', 'Körpergewicht'])
   })

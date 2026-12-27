@@ -5,6 +5,10 @@ nutrition and daily health, iPhone HealthKit sync and a standalone watchOS clien
 The source and tests are versioned together. Start with [the documentation index](README.md).
 The current integration boundary is documented in [the 1.4.4 release](UPSTREAM_1_4_4_INTEGRATION.md).
 
+The private deployment uses only the [OAuth HTTP MCP plugin](PRIVATE_PLUGIN.md) in the API
+process. The [local stdio bridge](../mcp/README.md) is archived in place for existing clients
+and Nix packaging. It requires no deployment step.
+
 ## Validate a checkout
 
 Use Node 22 (the CI/runtime baseline) and install each package from its lockfile:

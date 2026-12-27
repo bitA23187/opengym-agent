@@ -28,11 +28,11 @@ to install.
 | [HTTPS at home](SELF_HOSTING_HTTPS.md) | You want valid certificates on your LAN without exposing the server to the internet |
 | [Kubernetes](SELF_HOSTING_KUBERNETES.md) | You run a cluster instead of Docker Compose |
 | [AI coach](AI_COACH.md) | You're deciding whether to turn the coach on, and with which provider |
-| [Private ChatGPT Plugin](PRIVATE_PLUGIN.md) | You want an Agent to read training, review progress, and preview confirmed plan or history edits |
+| [Private ChatGPT plugin (HTTP MCP)](PRIVATE_PLUGIN.md) | You want to connect ChatGPT via OAuth to review training and nutrition records and preview changes |
 | [Multi-user Plugin](MULTI_USER_PLUGIN.md) | Account isolation and connecting friends through their own OAuth grants |
 | [Plugin capabilities](PLUGIN_CAPABILITIES.md) | Training context, notes, body metrics and client compatibility |
 | [Plugin upgrades](PLUGIN_UPGRADES.md) | Preserve extensions when upgrading upstream |
-| [MCP server](../mcp/README.md) | You want Claude Desktop, Cursor or another AI client to read your training history |
+| [Archived stdio bridge](../mcp/README.md) | You maintain a local read-only MCP client |
 | [NixOS](NIX.md) | You run NixOS and want openGym native — flake packages and a NixOS module, no Docker |
 | [Security](../SECURITY.md) | You host it for other people, or want to report a vulnerability |
 

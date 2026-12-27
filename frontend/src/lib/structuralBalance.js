@@ -1,21 +1,14 @@
-import { estimate1RM, FORMULAS, DEFAULT_FORMULA } from './onerm.js'
+import { estimate1RM, FORMULAS, DEFAULT_FORMULA, oneRmRepsOf } from './onerm.js'
 import { LB_TO_KG } from './recovery.js'
 import { isBw } from './history.js'
+import { bodyweightKgOf } from './bodyweight.js'
 import { EXIDX, isAssisted } from './exercises.js'
 import { isSideSet, isWarmupRow } from './workout-model.js'
 import { BALANCE_STATUSES, BORDERLINE_BAND_PCT, EVALUATION_MODES } from './structuralBalanceTemplates.js'
 
-const kgOf = (n, unit) => (unit === 'lb' ? Number(n) * LB_TO_KG : Number(n))
+export { bodyweightKgOf }
 
-// Mirrors the Stats.jsx `MuscleBalance` bodyweight read exactly (sort by date string, `.at(-1)`,
-// convert lb -> kg) rather than the unsorted-assuming `lastBW()` in history.js.
-export function bodyweightKgOf(S) {
-  const entries = S.bodyweight || []
-  if (!entries.length) return null
-  const last = entries.slice().sort((a, b) => String(a.d).localeCompare(String(b.d))).at(-1)
-  if (!last || !(last.w > 0)) return null
-  return kgOf(last.w, S.unit)
-}
+const kgOf = (n, unit) => (unit === 'lb' ? Number(n) * LB_TO_KG : Number(n))
 
 // An assistance machine (exercises.js isAssisted, issue #232), read the way onerm.js and
 // history.js read a logged entry — by the exercise, so the same machine counts the same way on
@@ -131,10 +124,11 @@ export function resolveCurrent(S, exerciseIds, bodyweightKg, reps = null) {
         for (const lift of liftsOf(set)) {
           const loadKg = setLoadKg(S, workout, entry, lift, bodyweightKg)
           if (loadKg === null) continue
-          const kg = reps > 1 ? loadAtReps(loadKg, lift.r, reps) : unrounded1RM(loadKg, lift.r)
+          const liftedReps = oneRmRepsOf(lift)
+          const kg = reps > 1 ? loadAtReps(loadKg, liftedReps, reps) : unrounded1RM(loadKg, liftedReps)
           if (kg === null) continue
           if (!best || kg > best[key]) {
-            best = { [key]: kg, w: Number(lift.w) || 0, r: Math.round(Number(lift.r)), d: workout.d, t: workout.start, exId }
+            best = { [key]: kg, w: Number(lift.w) || 0, r: Math.round(liftedReps), d: workout.d, t: workout.start, exId }
           }
         }
       }

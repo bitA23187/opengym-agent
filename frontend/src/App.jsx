@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
@@ -20,6 +20,7 @@ import { MOBILE } from './lib/mobile.js'
 import { exitWorkoutEdit, startFlow } from './sheets.jsx'
 import Icon from './components/Icon.jsx'
 import TabBar from './components/TabBar.jsx'
+import ScrollTopButton from './components/ScrollTopButton.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Modals from './components/Modals.jsx'
 import Toast from './components/Toast.jsx'
@@ -28,28 +29,38 @@ import RestTimer from './components/RestTimer.jsx'
 import TimerFlash from './components/TimerFlash.jsx'
 import { openDeviceLinkRedeem } from './components/Passkeys.jsx'
 import Login from './views/Login.jsx'
-import WatchPairing from './views/WatchPairing.jsx'
-import MobileOnboarding from './views/MobileOnboarding.jsx'
 import Home from './views/Home.jsx'
-import CheckIn from './views/CheckIn.jsx'
 import Plan from './views/Plan.jsx'
 import RoutineEdit from './views/RoutineEdit.jsx'
 import Workout from './views/Workout.jsx'
 import Stats from './views/Stats.jsx'
 import History from './views/History.jsx'
-import Library from './views/Library.jsx'
-import Muscles from './views/Muscles.jsx'
-import StructuralBalance from './views/StructuralBalance.jsx'
-import ProgressPhotos from './views/ProgressPhotos.jsx'
-import { SettingsRoute } from './views/Settings.jsx'
-import Admin from './views/Admin.jsx'
-import CoachChat from './views/CoachChat.jsx'
-import Measurements from './views/Measurements.jsx'
-import Nutrition from './views/Nutrition.jsx'
-import { FoodLibrary } from './components/FoodLibrary.jsx'
-import DailyHealth from './views/DailyHealth.jsx'
-import CoachIntake from './views/CoachIntake.jsx'
-import CoachSetup from './views/CoachSetup.jsx'
+// Stylesheets of lazy screens stay in the entry bundle: loaded later, they would follow
+// index.css in the cascade and win ties they lose today.
+import './admin.css'
+import './coach.css'
+import './components/DatePicker.css'
+
+// The tabs and the running workout above load with the app. Every other screen is its own chunk,
+// which the service worker caches at install (scripts/sw-stamp.mjs), so it still opens offline.
+const page = (load, name = 'default') => lazy(() => load().then(module => ({ default: module[name] })))
+const WatchPairing = page(() => import('./views/WatchPairing.jsx'))
+const MobileOnboarding = page(() => import('./views/MobileOnboarding.jsx'))
+const CheckIn = page(() => import('./views/CheckIn.jsx'))
+const Library = page(() => import('./views/Library.jsx'))
+const Muscles = page(() => import('./views/Muscles.jsx'))
+const StructuralBalance = page(() => import('./views/StructuralBalance.jsx'))
+const Tools = page(() => import('./views/Tools.jsx'))
+const ProgressPhotos = page(() => import('./views/ProgressPhotos.jsx'))
+const SettingsRoute = page(() => import('./views/Settings.jsx'), 'SettingsRoute')
+const Admin = page(() => import('./views/Admin.jsx'))
+const CoachChat = page(() => import('./views/CoachChat.jsx'))
+const CoachIntake = page(() => import('./views/CoachIntake.jsx'))
+const CoachSetup = page(() => import('./views/CoachSetup.jsx'))
+const Measurements = page(() => import('./views/Measurements.jsx'))
+const Nutrition = page(() => import('./views/Nutrition.jsx'))
+const FoodLibrary = page(() => import('./components/FoodLibrary.jsx'), 'FoodLibrary')
+const DailyHealth = page(() => import('./views/DailyHealth.jsx'))
 
 // last known scrollY per route, so back-navigation can put the page where it was
 const scrollPositions = new Map()
@@ -205,7 +216,7 @@ function Shell() {
       {/* keyed on the route: a view that throws is contained, and switching tabs
           re-mounts the boundary, so the tab bar is always a way out */}
       <div id="app" className="vfade" key={loc.pathname}>
-        <ErrorBoundary>
+        <ErrorBoundary><Suspense fallback={null}>
           {loc.pathname === '/watch-pair' ? <WatchPairing /> : !authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : (
             <Routes>
               <Route path="/home" element={<Home />} />
@@ -220,6 +231,7 @@ function Shell() {
               <Route path="/library" element={<Library />} />
               <Route path="/muscles" element={<Muscles />} />
               <Route path="/structural-balance" element={<StructuralBalance />} />
+              <Route path="/tools" element={<Tools />} />
               <Route path="/progress-photos" element={<ProgressPhotos />} />
               <Route path="/daily-health" element={<DailyHealth />} />
               <Route path="/nutrition" element={<Nutrition />} />
@@ -238,13 +250,14 @@ function Shell() {
               <Route path="*" element={<Navigate to="/home" replace />} />
             </Routes>
           )}
-        </ErrorBoundary>
+        </Suspense></ErrorBoundary>
       </div>
       {/* Outside #app: the view's fade-in animates a transform, and a fixed element inside it
           would ride along with the page for the length of it. Decides for itself when to show —
           including on the sign-in screen, when the server has just ended the session. */}
       <SyncBanner />
       {!noTabs && <TabBar onStart={startFlow} />}
+      {!noTabs && authed && <ScrollTopButton off={loc.pathname === '/workout'} path={loc.pathname} />}
       <RestTimer />
       <Modals />
       <Toast />

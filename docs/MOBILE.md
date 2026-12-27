@@ -93,12 +93,24 @@ and with nothing else: a pairing with any other address goes without them. Disco
 the server removes them. Both are kept in the phone's secure storage (Android Keystore / iOS
 Keychain), never in synced data or backups.
 
+### The status bar on Android
+
+From Android 15 the page is drawn under the status bar, which has a solid ground of its own
+height. On Home the activity heatmap takes that space: the status bar is hidden while the page
+rests at its top, and is back with the first scroll or on any other tab. A swipe down from the
+top edge shows it at any time.
+
 ### Connection states
 
 Settings → Account → **Server & sync** shows the server, the account, how things stand, when the phone
 last held exactly what the server holds, how many changes are still waiting, and a **Sync
-now** button that says how it went. Whenever the app is *not* connected, a line under the
-status bar says so on every screen, and stays until the condition is gone:
+now** button that says how it went. A request that gets no answer is tried again after 2, 6 and 15
+seconds, and then every 30 seconds while the app is open.
+
+A line under the status bar appears when the connection needs you, and stays until the condition
+is gone. A phone the server refuses gets it at once. The first three rows below get it after a
+minute with the app open, and only while changes are waiting to be sent. With nothing waiting, a
+small orange dot on the **Home** tab and beside the Settings gear takes its place.
 
 | The line says | What it means | What to do |
 |---|---|---|
@@ -112,7 +124,7 @@ status bar says so on every screen, and stays until the condition is gone:
 Don't want the line? Settings → Look & Home → **Show connection status** turns it off (it is on
 by default, and the setting travels with your profile). A phone kept local on purpose then shows
 nothing at all. On a phone with a server, a problem — offline, an error, a refused phone, or
-changes still waiting after a few seconds — puts a small orange dot on the **Home** tab and on
+changes still waiting after a minute — puts a small orange dot on the **Home** tab and on
 the Settings gear instead; Settings → Account → Server & sync says what it is.
 
 In every one of these states the phone keeps its data and every change you make. Pairing
@@ -349,7 +361,10 @@ membership, the distribution certificate and profile as protected file variables
   alarms (Android 14 no longer grants it at install). The opt-in missed-workout nudge is
   scheduled the same way, beside the reminder: one notification on the evening (20:00–21:30) of
   each upcoming planned day, at most 3 past the last workout, rescheduled whenever a workout is
-  logged. The rest countdown does not depend on
+  logged. The opt-in weekly summary is one more local notification, at 9:00 on the first day of the
+  week. Its text is rewritten whenever the state is saved or the app comes to the foreground, so
+  meals and workouts logged elsewhere after the app was last open are missing from it; the title
+  then names the last day it covers. The rest countdown does not depend on
   it: a foreground service (`specialUse`) keeps the countdown in the notification and holds a
   wake lock until the end, so the end of a rest sounds on time with the screen locked; the
   rest-over alarm is only its fallback.

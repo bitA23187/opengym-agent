@@ -220,6 +220,14 @@ describe('computeBalance — bodyweight-ratio mode (ATG)', () => {
     expect(resolveCurrent(eightAHand, ['0361'], 80).estKg).toBeCloseTo(20 * (1 + 8 / 30)) // 16 in total is past the rep cap
   })
 
+  it('uses only activation reps when comparing strength standards', () => {
+    const S = { unit: 'kg', workouts: [workoutAt('0431', NOW, [
+      { done: true, w: 60, r: 16, type: 'restpause', clusters: [{ r: 5 }, { r: 3 }] },
+    ])] }
+    expect(resolveCurrent(S, ['0431'], 80)).toMatchObject({ estKg: 76, r: 8 })
+    expect(resolveCurrent(S, ['0431'], 80, 12).repsKg).toBeCloseTo(76 / 1.4)
+  })
+
   // ATG's test is to load the bar to the standard, so a lifter lands exactly on it: that has to
   // read as meeting it, in either unit and at any body weight, not as Borderline next to "100%".
   it('a set of exactly the standard is balanced at any body weight, in kg and in lb', () => {

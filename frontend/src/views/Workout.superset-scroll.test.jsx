@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { useStore } from '../store/useStore.js'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parseHTML } from 'linkedom'
@@ -14,10 +16,10 @@ const menuItemsOf = menu => (menu.sections ? menu.sections.flatMap(g => g.items 
 // stood, now and a frame later (components/Modals.jsx): a scroll asked for in that same commit
 // was undone a few ms later, every time, and the partner's row stayed below the fold. So the
 // card's scroll waits for the restore (afterScrollRestore), and reads the row when the wait is
-// over: the store clones the whole state on every write and the row refs are keyed by entry.
+// over: the store replaces the session on every edit and the row refs are keyed by entry.
 const mocks = vi.hoisted(() => {
   const state = {
-    S: null, timer: null, work: null,
+ timer: null, work: null,
     startRest: vi.fn(), startWork: vi.fn(), toast: vi.fn(), menuSheet: vi.fn(),
     stopRest: null, stopWork: null,
     afterScrollRestore: vi.fn(fn => { fn(); return () => {} }),
@@ -25,11 +27,6 @@ const mocks = vi.hoisted(() => {
   }
   state.stopRest = vi.fn(() => { state.timer = null })
   state.stopWork = vi.fn(() => { state.work = null })
-  state.storeSnapshot = () => ({
-    S: state.S,
-    user: null,
-    update: mut => { const next = structuredClone(state.S); mut(next); state.S = next },
-  })
   state.uiSnapshot = () => ({
     timer: state.timer, work: state.work,
     startRest: state.startRest, stopRest: state.stopRest, stopWork: state.stopWork,
@@ -38,11 +35,6 @@ const mocks = vi.hoisted(() => {
   return state
 })
 
-vi.mock('../store/useStore.js', () => {
-  const useStore = selector => selector(mocks.storeSnapshot())
-  useStore.getState = mocks.storeSnapshot
-  return { useStore }
-})
 vi.mock('../store/useUI.js', () => {
   const useUI = selector => selector ? selector(mocks.uiSnapshot()) : mocks.uiSnapshot()
   useUI.getState = mocks.uiSnapshot
@@ -87,11 +79,11 @@ function installDom() {
 }
 
 async function mount(entries, cur = 0, active = {}, prep = null) {
-  mocks.S = {
+  useStore.setState({ S: {
     unit: 'kg', restSec: 90, sound: false, effort: 'none', gifSize: 'full',
-    workouts: [], exWeights: {}, routines: [],
+    workouts: [], exWeights: {}, routines: [], week: {}, dayPlan: {},
     active: { id: 'active', name: 'Test workout', start: Date.now(), cur, entries, ...active },
-  }
+  } })
   installDom()
   prep?.()   // anything the first render must already find on the DOM: the screen's geometry
   await act(async () => { root.render(React.createElement(Workout)) })
@@ -102,8 +94,6 @@ async function press(button) {
   await act(async () => { button.dispatchEvent(new dom.Event('click', { bubbles: true })) })
 }
 
-// The mocked store is a plain snapshot with nothing subscribed to it, so a change reaches the
-// DOM only on the next render. Tests that read the screen ask for one.
 const rerender = () => act(async () => { root.render(React.createElement(Workout)) })
 
 beforeEach(() => {
@@ -138,7 +128,7 @@ describe('the superset card after a rating', () => {
 
   it.each(['rir', 'rpe'])('%s: the scroll waits for the sheet to hand the page back, then lands on the partner row', async kind => {
     await mount(superset(), 0)
-    mocks.S = { ...mocks.S, effort: kind }; await rerender()
+    act(() => useStore.getState().update(s => { s.effort = kind }))
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
     const [pickedKind, , pick] = effortPickerSheet.mock.calls.at(-1)
@@ -149,14 +139,13 @@ describe('the superset card after a rating', () => {
     const rating = kind === 'rpe' ? 8 : 2
     await act(async () => { pick(rating) })
     await rerender()
-    expect(mocks.S.active.entries[0].sets[0].done).toBe(true)
-    expect(mocks.S.active.entries[0].sets[0][kind]).toBe(rating)
-    expect(mocks.S.active.cur).toBe(1)
+    expect(useStore.getState().S.active.entries[0].sets[0].done).toBe(true)
+    expect(useStore.getState().S.active.entries[0].sets[0][kind]).toBe(rating)
+    expect(useStore.getState().S.active.cur).toBe(1)
     expect(queued).toHaveLength(1)
     expect(seen).toHaveLength(0)
-    // Another write lands before the wait is over. Every write clones the whole state, so the
-    // entry the asking render had is under no row ref any more.
-    mocks.storeSnapshot().update(s => { s.active.entries[2].sets[0].w = 62.5 }); await rerender()
+    // A second edit replaces the session before the deferred scroll runs.
+    act(() => useStore.getState().updateActive(active => { active.entries[2].sets[0].w = 62.5 }))
     await act(async () => { queued[0]() })
     expect(seen).toEqual([partnerFirstRow()])
   })
@@ -166,13 +155,13 @@ describe('the superset card after a rating', () => {
     const seen = watchScrolls()
     await press(container.querySelector('[role="checkbox"]'))
     await rerender()
-    expect(mocks.S.active.cur).toBe(1)
+    expect(useStore.getState().S.active.cur).toBe(1)
     expect(seen).toEqual([partnerFirstRow()])
   })
 
   it('unpairing during the wait cancels the queued scroll', async () => {
     await mount(superset(), 0)
-    mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
+    act(() => useStore.getState().update(s => { s.effort = 'rir' }))
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
     const [, , pick] = effortPickerSheet.mock.calls.at(-1)
@@ -182,7 +171,7 @@ describe('the superset card after a rating', () => {
     await rerender()
     expect(queued).toHaveLength(1)
     // The queued callback never re-checks the pairing: the effect's cleanup is what stops it.
-    mocks.storeSnapshot().update(s => { delete s.active.entries[0].sg; delete s.active.entries[1].sg }); await rerender()
+    act(() => useStore.getState().updateActive(active => { delete active.entries[0].sg; delete active.entries[1].sg }))
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(seen).toEqual([])
   })
@@ -204,19 +193,19 @@ describe('the superset card after a rating', () => {
   it('does not scroll when two exercises are paired', async () => {
     await mount([lifted('0025'), lifted('0043'), lifted('0001')], 0)
     rowsAt(400); const seen = watchScrolls()
-    mocks.storeSnapshot().update(s => { s.active.entries[0].sg = 'g'; s.active.entries[1].sg = 'g' }); await rerender()
+    act(() => useStore.getState().updateActive(active => { active.entries[0].sg = 'g'; active.entries[1].sg = 'g' }))
     expect(container.querySelectorAll('.setrow')).toHaveLength(6)
     expect(seen).toEqual([])
   })
   it('does not scroll on List → Cards', async () => {
     await mount(superset(), 0, { workoutView: 'list' })
     rowsAt(400); const seen = watchScrolls()
-    mocks.storeSnapshot().update(s => { s.active.workoutView = 'cards' }); await rerender()
+    act(() => useStore.getState().updateActive(active => { active.workoutView = 'cards' }))
     expect(seen).toEqual([])
     // …and a marker move after the switch still does, on-screen row or not.
     await press(container.querySelector('[role="checkbox"]'))
     await rerender()
-    expect(mocks.S.active.cur).toBe(1)
+    expect(useStore.getState().S.active.cur).toBe(1)
     expect(seen).toEqual([partnerFirstRow()])
   })
   // The marker moved while the List was up, where this scroll never runs; the switch back to
@@ -224,11 +213,11 @@ describe('the superset card after a rating', () => {
   it('a marker moved in the List does not scroll once Cards comes back', async () => {
     await mount(superset(), 0, {}, () => rowsAt(400))
     const seen = watchScrolls()
-    mocks.storeSnapshot().update(s => { s.active.workoutView = 'list' }); await rerender()
+    act(() => useStore.getState().updateActive(active => { active.workoutView = 'list' }))
     await press(container.querySelector('[role="checkbox"]'))
     await rerender()
-    expect(mocks.S.active.cur).toBe(1)
-    mocks.storeSnapshot().update(s => { s.active.workoutView = 'cards' }); await rerender()
+    expect(useStore.getState().S.active.cur).toBe(1)
+    act(() => useStore.getState().updateActive(active => { active.workoutView = 'cards' }))
     expect(seen).toEqual([])
   })
   // A session started through the weigh-in sheet, its first block tall enough to push the first
@@ -243,7 +232,7 @@ describe('the superset card after a rating', () => {
     const seen = watchScrolls()
     await press(container.querySelector('[role="checkbox"]'))
     await rerender()
-    expect(mocks.S.active.cur).toBe(1)
+    expect(useStore.getState().S.active.cur).toBe(1)
     expect(seen).toEqual([partnerFirstRow()])
   })
   // Exercise ⋯ → Move up: the unit changes place and the marker's index follows it. Not a move,
@@ -257,13 +246,13 @@ describe('the superset card after a rating', () => {
     const items = menuItemsOf(mocks.menuSheet.mock.calls.at(-1)[0])
     await act(async () => { items.find(i => i.label === 'Move up').onClick() })
     await rerender()
-    expect(mocks.S.active.entries[0].id).toBe('0025')
-    expect(mocks.S.active.cur).toBe(0)
+    expect(useStore.getState().S.active.entries[0].id).toBe('0025')
+    expect(useStore.getState().S.active.cur).toBe(0)
     expect(seen).toEqual([])
     // …while the tick that moves the marker to the partner still centres its row.
     await press(container.querySelector('[role="checkbox"]'))
     await rerender()
-    expect(mocks.S.active.cur).toBe(1)
+    expect(useStore.getState().S.active.cur).toBe(1)
     expect(seen).toEqual([container.querySelectorAll('.setrow')[3]])
   })
   // Two rows of the same exercise in one superset: the tick from one to the other is a move all
@@ -271,7 +260,7 @@ describe('the superset card after a rating', () => {
   // with the picker's restore pending.
   it('rating a set in a same-exercise superset still centres the partner row', async () => {
     await mount([lifted('0025', 'g'), lifted('0025', 'g'), lifted('0001')], 0, {}, () => rowsAt(400))
-    mocks.S = { ...mocks.S, effort: 'rir' }; await rerender()
+    act(() => useStore.getState().update(s => { s.effort = 'rir' }))
     const seen = watchScrolls()
     await press(container.querySelector('.setrow:not(.done) .effcell.is-empty'))
     const [, , pick] = effortPickerSheet.mock.calls.at(-1)
@@ -280,7 +269,7 @@ describe('the superset card after a rating', () => {
     mocks.afterScrollRestore.mockImplementationOnce(fn => { queued.push(fn); return () => {} })
     await act(async () => { pick(2) })
     await rerender()
-    expect(mocks.S.active.cur).toBe(1)
+    expect(useStore.getState().S.active.cur).toBe(1)
     expect(queued).toHaveLength(1)
     await act(async () => { queued[0]() })
     expect(seen).toEqual([partnerFirstRow()])
@@ -305,7 +294,7 @@ describe('the superset card after a rating', () => {
     rowsAt(400); const seen = watchScrolls()
     const bar = document.createElement('div'); bar.id = 'timer'; document.body.appendChild(bar)
     dom.Element.prototype.getBoundingClientRect = function () { return this.id === 'timer' ? { top: 380, bottom: 659 } : { top: 400, bottom: 444 } }
-    mocks.storeSnapshot().update(s => { s.active.workoutView = 'cards' }); await rerender()
+    act(() => useStore.getState().updateActive(active => { active.workoutView = 'cards' }))
     expect(seen).toEqual([container.querySelectorAll('.setrow')[0]])
   })
 })

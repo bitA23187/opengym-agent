@@ -45,6 +45,12 @@ export function useOnline() {
   return online
 }
 
+// A device that says it has no network is offline whatever the last request found: said the
+// moment it goes, not at the next sync attempt, which may be a poll away. Only the states that
+// claim a working connection give way; a refusal or an error keeps its own words.
+export const shownStatus = (sync, online) =>
+  (!online && (sync?.status === 'ok' || sync?.status === 'pending') ? 'offline' : sync?.status)
+
 /* One state of `sync`, in words:
      tone    'ok' | 'wait' | 'off' | 'bad' | 'quiet' — the colour, from fine to deliberate local use
      line    the short status line: Settings, and the toast after "Sync now"
@@ -57,11 +63,7 @@ export function useOnline() {
 export function connectionView(sync, { mobile = MOBILE, online = isOnline() } = {}) {
   if (!sync) return null
   const err = sync.lastError || {}
-  // A device that says it has no network is offline whatever the last request found: said the
-  // moment it goes, not at the next sync attempt, which may be a poll away. Only the states that
-  // claim a working connection give way; a refusal or an error keeps its own words.
-  const status = !online && (sync.status === 'ok' || sync.status === 'pending') ? 'offline' : sync.status
-  switch (status) {
+  switch (shownStatus(sync, online)) {
     case 'ok':
       return { tone: 'ok', icon: 'cloud', line: t('All synced'), banner: null, action: null }
     case 'pending':   // the sentence already says "tap to retry": no second word for it
@@ -74,17 +76,17 @@ export function connectionView(sync, { mobile = MOBILE, online = isOnline() } = 
       if (online) return {
         tone: 'off', icon: 'cloudSlash', action: 'retry',
         line: err.code === 'timeout' ? t('The server did not answer in time.') : t('The server cannot be reached'),
-        banner: sync.pending ? t('Your server can’t be reached. Your changes are saved on this device and sync once it answers again.') : t('Your server can’t be reached. Showing the last copy synced with it.'),
+        banner: sync.pending ? t('Your server can’t be reached. Your changes are saved on this device and sync once it answers again.') : null,
       }
       return {
         tone: 'off', icon: 'cloudSlash', action: 'retry',
         line: err.code === 'timeout' ? t('The server did not answer in time.') : t('Offline. The server can’t be reached'),
-        banner: sync.pending ? t('Offline. Your changes are saved on this device and sync when you’re back online.') : t('Offline. Showing the last copy synced with the server.'),
+        banner: sync.pending ? t('Offline. Your changes are saved on this device and sync when you’re back online.') : null,
       }
     case 'error':
       return err.code === 'bad-response'
-        ? { tone: 'bad', icon: 'warning', action: 'retry', line: t('Unexpected server response (HTTP {0})', err.status), banner: t('Sync could not read the server response (HTTP {0}). Your changes are saved on this device. Try again; if it continues, check the server address and access settings.', err.status) }
-        : { tone: 'bad', icon: 'warning', action: 'retry', line: t('Server error (HTTP {0})', err.status), banner: t('Your server answered with an error (HTTP {0}). Your changes are kept here.', err.status) }
+        ? { tone: 'bad', icon: 'warning', action: 'retry', line: t('Unexpected server response (HTTP {0})', err.status), banner: sync.pending ? t('Sync could not read the server response (HTTP {0}). Your changes are saved on this device. Try again; if it continues, check the server address and access settings.', err.status) : null }
+        : { tone: 'bad', icon: 'warning', action: 'retry', line: t('Server error (HTTP {0})', err.status), banner: sync.pending ? t('Your server answered with an error (HTTP {0}). Your changes are kept here.', err.status) : null }
     case 'auth':
       if (!mobile) return { tone: 'bad', icon: 'lock', action: 'signin', line: t('The server refuses this browser'), banner: t('Your server no longer accepts this browser. Your changes are kept here.') }
       // A phone an earlier version unpaired kept no address and no token: nothing refuses it,

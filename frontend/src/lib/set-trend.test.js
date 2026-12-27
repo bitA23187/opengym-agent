@@ -16,6 +16,11 @@ describe('setTrend (#907)', () => {
     expect(setTrend(set(70, 6), set(60, 8))).toMatchObject({ dir: 1, by: 'e1rm' })
     expect(setTrend(set(60, 12), set(80, 5))).toMatchObject({ dir: -1, by: 'e1rm' })
   })
+
+  test('uses activation reps when weight and reps point in opposite directions', () => {
+    const pause = { ...set(60, 16), type: 'restpause', clusters: [{ r: 5 }, { r: 3 }] }
+    expect(setTrend(pause, set(65, 6))).toMatchObject({ dir: -1, by: 'e1rm', delta: -2 })
+  })
   test('on an assisted machine less help is better', () => {
     expect(setTrend(set(20, 8), set(25, 8), { assisted: true })).toMatchObject({ dir: 1, by: 'w', delta: -5 })
     expect(setTrend(set(30, 10), set(25, 8), { assisted: true })).toMatchObject({ dir: -1, by: 'w' })

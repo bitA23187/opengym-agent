@@ -24,4 +24,10 @@ describe('week and month recap', () => {
     expect(recapDue(S({ recapSeen: 'w:2026-10-19' }), '2026-10-26')).toBe(null)
     expect(recapDue(S({ workouts: [] }), '2026-10-26')).toBe(null)
   })
+  test('a week with logged meals but no workout still gets its card', () => {
+    const meal = date => ({ date, meal: 'Lunch', calories: 1800, protein: 120, carbs: null, fat: null, _ts: 1 })
+    const eaten = date => recapDue(S({ workouts: [], nutritionEntries: { a: meal(date) } }), '2026-10-26')
+    expect(eaten('2026-10-25')).toMatchObject({ workouts: 0, digest: { calories: { value: 1800, days: 1 }, protein: { value: 120, days: 1 } } })
+    expect(eaten('2026-10-26')).toBe(null)
+  })
 })

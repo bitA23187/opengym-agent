@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Weekly muscle volume, as planned: it lived on Plan until v1.3.11 and is analysis, so it moved to
-// Stats, right after Muscle balance (Plan keeps a row that links here, /stats?focus=weekly-volume).
+// Stats, right after Muscle balance.
 // What it counts did not change: every weekday routine once, plus a running rotation's sessions.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -55,10 +55,9 @@ describe('Stats — weekly muscle volume from the plan', () => {
     expect(card().textContent).toContain('Chest2 sets')
   })
 
-  it('says so when the plan has no volume', () => {
+  it('is left out when the plan has no volume', () => {
     render(state({ week: { 1: ['stale'] } }))
-    expect(card().textContent).toContain('No muscle volume planned.')
-    expect(card().querySelector('.mrow')).toBeNull()
+    expect(card()).toBeNull()
   })
 
   it('omits explicit zero-weight muscles', () => {
@@ -85,24 +84,8 @@ describe('Stats — weekly muscle volume from the plan', () => {
     const balance = [...host.querySelectorAll('.card h2')].find(h => h.textContent.startsWith('Muscle balance'))?.closest('.card')
     expect(balance).toBeTruthy()
     expect(balance.nextElementSibling).toBe(card())
-    expect(card().id).toBe('weekly-volume')
     mocks.S = state({ routines: [], week: {} })
     act(() => root.render(<Stats />))
     expect(card()).toBeNull()
-  })
-
-  it('scrolls itself into view when Plan links here', () => {
-    vi.useFakeTimers()
-    try {
-      window.location.hash = '#/stats?focus=weekly-volume'
-      mocks.S = state()
-      const scroll = vi.fn()
-      const orig = Element.prototype.scrollIntoView
-      Element.prototype.scrollIntoView = scroll
-      act(() => root.render(<Stats />))
-      act(() => { vi.advanceTimersByTime(50) })
-      Element.prototype.scrollIntoView = orig
-      expect(scroll).toHaveBeenCalledTimes(1)
-    } finally { vi.useRealTimers() }
   })
 })

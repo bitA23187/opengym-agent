@@ -62,7 +62,6 @@ describe('routine order', () => {
     // each named for its routine, so a screen reader can tell three of them apart
     expect([...host.querySelectorAll('.plan-minus')].map(b => b.getAttribute('aria-label'))).toEqual(['Delete Push A', 'Delete Pull A', 'Delete Legs A'])
     expect(handles().map(b => b.getAttribute('aria-label'))).toEqual(['Move Push A', 'Move Pull A', 'Move Legs A'])
-    expect(host.textContent).toContain('Drag to reorder. Tap the minus to delete.')
     click(rows()[0])
     expect(nav).not.toHaveBeenCalled()
     click(button('Done'))

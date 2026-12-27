@@ -40,7 +40,7 @@ function freshState() {
 // Pin "today" before building state so dayPlan/week alignment matches the assertions below.
 // `toFake: ['Date']` only — keeps fs.watch and the rest of the event loop real.
 beforeAll(() => {
-  vi.useFakeTimers({ now: new Date(FAKE_TODAY_ISO + 'T12:00:00Z'), toFake: ['Date'] })
+  vi.useFakeTimers({ now: new Date(FAKE_TODAY_ISO + 'T12:00:00'), toFake: ['Date'] })
   S = freshState()
   _seedStateForTests(S)
 })
@@ -267,7 +267,7 @@ describe('get_week_plan', () => {
     expect(after.today_routine_id).toBeNull()
     expect(after.today_routine_name).toBeNull()
     // The override is surfaced on the matching weekday entry.
-    const todayWd = new Date(FAKE_TODAY_ISO + 'T12:00:00Z').getDay()
+    const todayWd = new Date(FAKE_TODAY_ISO + 'T12:00:00').getDay()
     expect(after.weekdays.find(d => d.weekday === todayWd).override_for_today_or_null).toBe('rest')
   })
 
@@ -334,7 +334,7 @@ describe('get_week_plan — coach week and pins', () => {
     expect(r.coach_week.sessions.map(x => x.pinned_to)).toEqual([null, null, null])
     expect(r.today_routine_name).toBe('Push Day')
     expect(r.days[0]).toMatchObject({ routine_names: ['Push Day'], planned_by: 'coach' })
-    r.days.slice(1).forEach(d => expect(d).toMatchObject({ routine_ids: [], planned_by: 'rest' }))
+    r.days.slice(1).forEach(d => expect(d).toMatchObject({ routine_ids: [], planned_by: 'unscheduled' }))
     // The weekday table is the user's own plan only — empty here.
     r.weekdays.forEach(d => expect(d.routine_ids).toEqual([]))
   })
@@ -359,7 +359,7 @@ describe('get_week_plan — coach week and pins', () => {
     S.workouts.push(logged('Leg Day'))
     r = call('get_week_plan')
     expect(r.coach_week.sessions[2].state).toBe('done')
-    expect(r.days[2]).toMatchObject({ routine_ids: [], planned_by: 'rest' })
+    expect(r.days[2]).toMatchObject({ routine_ids: [], planned_by: 'unscheduled' })
   })
 
   test('a coach week waiting for its start day: today is the weekday plan, the week says when it starts', () => {
@@ -892,7 +892,7 @@ describe('muscle_balance', () => {
   describe('the reported cutoff is a local date, like every other date in this API', () => {
     const TZ = process.env.TZ
     beforeAll(() => { process.env.TZ = 'Asia/Tokyo'; vi.setSystemTime(new Date('2026-07-27T08:00:00')) })
-    afterAll(() => { process.env.TZ = TZ; vi.setSystemTime(new Date(FAKE_TODAY_ISO + 'T12:00:00Z')) })
+    afterAll(() => { process.env.TZ = TZ; vi.setSystemTime(new Date(FAKE_TODAY_ISO + 'T12:00:00')) })
 
     // Workouts imported without a clock (no w.start) fall back to their date at local noon, so
     // they are the probe for which calendar dates the window really accepts.
@@ -922,7 +922,7 @@ describe('muscle_balance', () => {
     expect(r.workouts_in_period).toBe(0)
     expect(r.worked).toEqual([])
     expect(r.neglected.length).toBe(r.muscle_order_head_to_toe.length)
-    expect(r.neglected.length).toBe(18)
+    expect(r.neglected.length).toBe(21)  // 18 muscles, the shoulder in three heads and the lats on their own since 1.4.5 (#638)
   })
 })
 
@@ -961,7 +961,7 @@ describe('shared: no-state fallback', () => {
 // beats the confirmed working weight, which beats the routine's own number — because getting
 // it backwards is how a coach ends up telling someone to squat a weight the app never shows.
 describe('preview_session', () => {
-  const WD = new Date(FAKE_TODAY_ISO + 'T12:00:00Z').getDay()
+  const WD = new Date(FAKE_TODAY_ISO + 'T12:00:00').getDay()
 
   // One routine, one exercise, scheduled for the pinned "today". Nothing from the demo seed,
   // so the arithmetic below is checkable by hand.
@@ -1136,13 +1136,29 @@ describe('preview_session', () => {
     expect(call('preview_session', { routine_id: 'r-other' }).routine_name).toBe('Other')
   })
 
-  test('a rest day returns no exercises rather than an error', () => {
+  test('combines scheduled templates in order with per-routine targets, including repeated exercise IDs', () => {
+    only({ id: '0025', sets: 3, reps: 8, weight: 50 }, { prog: 'off' })
+    S.routines.push({ id: 'extra', name: 'Extra', prog: 'off', ex: [{ id: '0025', sets: 2, reps: 6, weight: 65 }] })
+    S.week[WD] = ['r-preview', 'extra']
+    const result = call('preview_session')
+    expect(result.routine_ids).toEqual(['r-preview', 'extra'])
+    expect(result.exercises.map(e => [e.routine_id, e.position, e.opening_sets[0].w])).toEqual([
+      ['r-preview', 1, 50], ['extra', 2, 65]
+    ])
+    expect(call('preview_session', { routine_id: 'extra' }).routine_ids).toEqual(['extra'])
+    S.queue = { ids: ['extra'], since: Date.now(), startsOn: FAKE_TODAY_ISO }
+    expect(call('preview_session').routine_ids).toEqual(['extra', 'r-preview'])
+    expect(call('preview_session', { date: '2026-07-28' })).toMatchObject({ rest_day: false, source: 'unscheduled' })
+  })
+
+  test('distinguishes no schedule, an explicit rest day and a weekday off', () => {
     only({ id: '0025', sets: 3, reps: 8, weight: 50 })
+    expect(call('preview_session', { date: '2026-07-28' })).toMatchObject({ rest_day: true, source: 'rest' })
     S.week = {}
-    _seedStateForTests(S)
-    const r = call('preview_session')
-    expect(r.rest_day).toBe(true)
-    expect(r.exercises).toEqual([])
+    expect(call('preview_session')).toMatchObject({ rest_day: false, source: 'unconfigured', exercises: [] })
+    expect(call('get_week_plan').days[0].planned_by).toBe('unconfigured')
+    S.dayPlan[FAKE_TODAY_ISO] = 'rest'
+    expect(call('preview_session')).toMatchObject({ rest_day: true, source: 'rest_override', exercises: [] })
   })
 
   test('with progression off the routine\'s own numbers open, whatever history says (matches session-start.js)', () => {

@@ -5,11 +5,12 @@
   "equipment": "body weight",
   "target": "obliques",
   "secondaryMuscles": [
-    "shoulders",
+    "side delts",
     "glutes",
     "core"
   ],
   "category": "isometric",
+  "hold": true,
   "description": "A classic side plank that trains the obliques and hip stabilisers.",
   "instructions": [
     "Lie on your side with your forearm under your shoulder and your legs straight.",

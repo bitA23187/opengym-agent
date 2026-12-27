@@ -7,3 +7,10 @@ test('whole-state old clients preserve independent meals, deletion tombstones an
  assert.equal(preserveNutritionState(current,incoming),true);assert.deepEqual(incoming.nutritionEntries.a,current.nutritionEntries.a);assert.deepEqual(incoming.nutritionEntries.b,{_ts:20});assert.ok(incoming.nutritionEntries.c);assert.deepEqual(incoming.nutritionDays,current.nutritionDays);
  const reset={resetAt:40};assert.equal(preserveNutritionState(current,reset),false);assert.equal(reset.nutritionEntries,undefined);
 });
+test('legacy goal edits preserve the custom added-sugars limit, including zero',()=>{
+ const current={nutritionGoals:{added_sugar:0,calories:2000}};
+ const incoming={nutritionGoals:{calories:2100}};
+ assert.equal(preserveNutritionState(current,incoming),true);
+ assert.deepEqual(incoming.nutritionGoals,{added_sugar:0,calories:2100});
+ assert.equal(preserveNutritionState(current,{nutritionGoals:{}},['added_sugar_v1']),false);
+});

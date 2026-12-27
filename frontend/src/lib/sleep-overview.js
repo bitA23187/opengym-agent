@@ -1,3 +1,10 @@
+import { t } from './i18n-core.js'
+
+export function sleepDuration(minutes) {
+  const total = Math.round(minutes)
+  return `${Math.floor(total / 60)} ${t('h')} ${total % 60} ${t('min')}`
+}
+
 // Calendar arithmetic uses UTC dates; clock placement always uses the requested display zone.
 export function sleepCalendar(days, endDate, count) {
   const end = Date.parse(`${endDate}T12:00:00Z`)

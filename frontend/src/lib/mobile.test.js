@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isoOf } from './format.js'
-import { buildReminderNotifications } from './mobile.js'
+import { buildDigestNotifications, buildReminderNotifications } from './mobile.js'
 
 const push = { id: 'push', name: 'Push' }
 const pull = { id: 'pull', name: 'Pull' }
@@ -10,6 +10,26 @@ const state = (patch = {}) => ({
   reminder: { on: true, time: '08:00' }, ...patch,
 })
 const iso = d => isoOf(d)
+
+describe('buildDigestNotifications', () => {
+  const meal = { date: '2026-06-02', meal: 'Lunch', calories: 1800, protein: 120, carbs: null, fat: null, _ts: 1 }
+  const logged = reminder => state({ weekStart: 1, nutritionEntries: { a: meal }, reminder })
+  const thursday = new Date(2026, 5, 4, 20, 0)
+
+  it('schedules the summary of this week for Monday morning, with or without the day reminder', () => {
+    const [notification, ...rest] = buildDigestNotifications(logged({ on: false, digest: true }), thursday)
+    expect(rest).toEqual([])
+    expect(notification.schedule).toEqual({ at: new Date(2026, 5, 8, 9), allowWhileIdle: true })
+    expect(notification.title).toBe('Weekly summary, data up to 4 Jun')
+    expect(notification.body).toContain('Daily average: 1,800 kcal · Protein 120 g')
+    expect(notification.largeBody).toBe(notification.body)
+  })
+
+  it('schedules nothing while it is off or the week is empty', () => {
+    expect(buildDigestNotifications(logged({ on: true }), thursday)).toEqual([])
+    expect(buildDigestNotifications(state({ reminder: { on: true, digest: true } }), thursday)).toEqual([])
+  })
+})
 
 describe('buildReminderNotifications', () => {
   it('expands the weekly baseline into future dated notifications', () => {

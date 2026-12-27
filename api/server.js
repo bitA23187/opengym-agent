@@ -2,6 +2,11 @@ import { assertStructuredStateCompatible } from './structured-state.js';
 import { preserveNutritionState } from './nutrition-state.js';
 import { createDailyHealth } from './daily-health.js';
 import { createWatchPairing } from './watch-pairing.js';
+import { createWatchCredentials } from './watch-credentials.js';
+import { createHealthUploadCredentials } from './health-upload-credentials.js';
+import { preservePluginState } from './plugin/client-state.js';
+import { hasLegacyPluginState, mergePluginState, readPluginSidecar, recoverPluginSidecar,
+  removePluginSidecar, splitPluginState, writePluginProfile } from './plugin/sidecar.js';
 /* opengym-api — passkey (WebAuthn) auth + per-user state storage for openGym
    No framework, JSON-file storage, signed session cookies.               */
 import http from 'node:http';
@@ -37,6 +42,7 @@ import {
   transportsOf,
 } from './passkeys-store.js';
 import { createDeviceLink, findDeviceLink, burnDeviceLink, dropDeviceLinks } from './device-link.js';
+import { installShutdown } from './shutdown.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
 import { stampPut } from './sync-stamps.js';
@@ -215,10 +221,31 @@ function readStateStrict(uid) {
   catch (e) { return e.code === 'ENOENT' ? null : UNREADABLE; }
   try { return JSON.parse(raw); } catch { return UNREADABLE; }
 }
-// A stored document as a client gets it: without the server's own notes `_unstamped` and `_prior`.
+function withoutPluginSidecar(S) {
+  const client = hasLegacyPluginState(S) ? splitPluginState(S).clientState : S;
+  if (!client || typeof client !== 'object' || !Object.hasOwn(client, '_pluginSidecar')) return client;
+  const { _pluginSidecar, ...clientState } = client;
+  return clientState;
+}
+function splitLegacyPluginState(uid, state) {
+  return splitPluginState(mergePluginState(state, readPluginSidecar(DATA, uid, state)));
+}
+function migratePluginState(uid, state) {
+  if (!hasLegacyPluginState(state)) {
+    recoverPluginSidecar(DATA, uid, state);
+    return state;
+  }
+  const { clientState, sidecar } = splitLegacyPluginState(uid, state);
+  writePluginProfile(DATA, uid, stateFile(uid), state, clientState, sidecar, 0o600);
+  stateCache.delete(uid);
+  return clientState;
+}
+// A stored document as a client gets it: without the server's own notes `_unstamped` and `_prior`,
+// and without server-only Plugin sidecar fields.
 function forClient(S) {
-  if (!S || typeof S !== 'object' || !('_unstamped' in S || '_prior' in S)) return S;
-  const { _unstamped, _prior, ...rest } = S;
+  const clean = withoutPluginSidecar(S);
+  if (!clean || typeof clean !== 'object' || !('_unstamped' in clean || '_prior' in clean)) return clean;
+  const { _unstamped, _prior, ...rest } = clean;
   return rest;
 }
 // An entry is an object a reader can dereference, and `records` is every entry of a stored
@@ -565,6 +592,20 @@ function nudgeTick(user, S, now) {
   saveDb();
   sendPush(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date));
 }
+// The weekly summary (plugin/weekly-digest.js): opt-in, on the first day of the user's week, in the
+// morning on their clock. It reads the exercise library that ships with the plugin, so an instance
+// without the plugin has none. Marked before it is built: one that fails is skipped, not retried
+// on every tick.
+function digestTick(user, weekStart, now) {
+  if (!privatePlugin || user.lastDigest === now.date || !privatePlugin.digest.due(now, weekStart)) return;
+  const S = readStateCached(user.id);
+  user.lastDigest = now.date;
+  saveDb();
+  const push = S && privatePlugin.digest.push(S, now.date);
+  if (!push) return;
+  console.log('weekly digest firing', user.id);
+  sendPush(user.id, push);
+}
 // What the tick needs to know before it reads a whole state: the reminder settings and whether
 // the Coach was agreed to, kept per user against the state file's mtime and size. The state cache
 // above holds at most STATE_CACHE_MAX documents, and the tick walks every subscribed user in the
@@ -582,7 +623,9 @@ function stateSummary(uid) {
   const r = S?.reminder;
   const sum = {
     mtimeMs: st.mtimeMs, size: st.size,
-    rem: r && typeof r === 'object' ? { on: !!r.on, tz: r.tz, time: r.time, nudge: !!r.nudge } : { on: false },
+    rem: r && typeof r === 'object'
+      ? { on: !!r.on, tz: r.tz, time: r.time, nudge: !!r.nudge, digest: !!r.digest, weekStart: S.weekStart === 0 ? 0 : 1 }
+      : { on: false },
     consent: !!S?.coach?.consent?.agreedAt,
     settled: '',   // a local date the reminder was found to owe nothing on, for this file
   };
@@ -598,9 +641,11 @@ setInterval(() => {
     // PUT /api/data refuses the obvious shapes, but a file already on disk answers to nobody.
     try {
       const sum = stateSummary(user.id);
-      if (!sum?.rem.on) continue;
+      if (!sum?.rem.on && !sum?.rem.digest) continue;
       const now = userNow(sum.rem.tz || 'UTC');
       if (!now) continue;
+      if (sum.rem.digest) digestTick(user, sum.rem.weekStart, now);
+      if (!sum.rem.on) continue;
       const late = minutesLate(sum.rem.time, now);
       const reminderOpen = late >= 0 && late <= REMINDER_WINDOW_MIN && user.lastReminder !== now.date && sum.settled !== now.date;
       const nudgeOpen = sum.rem.nudge && user.lastNudge !== now.date && nudgeWindowOpen(sum.rem.time, now.hhmm);
@@ -1415,6 +1460,7 @@ function removeAccount(u) {
     ['heart-rate', () => HEART_RATE.removeUser(u.id)],
     ['daily-health', () => DAILY_HEALTH.removeUser(u.id)],
     ['watch-pairing', () => WATCH_PAIRING.removeUser(u.id)],
+    ['plugin-state', () => removePluginSidecar(DATA, u.id)],
     ['plugin', () => privatePlugin?.removeUser(u.id)],
   ]) {
     try { cleanup(); } catch (e) { console.error(label + ' account cleanup failed:', e.message); }
@@ -2035,6 +2081,16 @@ async function sendMediaFile(res, f, hash) {
   catch { res.destroy(); }   // the client went away mid-download; nothing left to answer
 }
 
+// GHSA-699c-6p5r-q574: a device sends the account it means a media request for. A sync started
+// under A that is still sending after this browser signed in as B (another tab) must not land in
+// B's folder. Without the header (an older app) the session alone decides, as before.
+const ACCOUNT_HEADER = 'x-opengym-account';
+const wrongAccount = (req, user) => {
+  const want = req.headers[ACCOUNT_HEADER];
+  return typeof want === 'string' && want !== '' && want !== String(user.id);
+};
+const ACCOUNT_MISMATCH = { error: 'signed in as another account now', code: 'account-mismatch' };
+
 const mediaRoutes = {
   // The raw bytes of one file, named by the sha256 the client computed. media.js checks the
   // hash, the magic bytes, the caps, the quota and the free disk; this route only adds the
@@ -2042,6 +2098,7 @@ const mediaRoutes = {
   'PUT /api/media/{hash}': async (req, res) => {
     const user = readSession(req);
     if (!user) { MEDIA.discard(req); return json(res, 401, { error: 'not signed in' }); }
+    if (wrongAccount(req, user)) { MEDIA.discard(req); return json(res, 409, ACCOUNT_MISMATCH); }
     try { mediaThrottle(req, user, MEDIA_BURST); } catch (e) { MEDIA.discard(req); throw e; }
     req.allowSlowBody?.();   // a signed-in upload within its budget may take the half hour
     const r = await MEDIA.receive(user.id, req.mediaHash, req);
@@ -2062,6 +2119,7 @@ const mediaRoutes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
+    if (wrongAccount(req, user)) return json(res, 409, ACCOUNT_MISMATCH);
     const hashes = body.hashes;
     if (!Array.isArray(hashes) || hashes.length > 1000 || !hashes.every(h => typeof h === 'string' && HASH_RE.test(h))) {
       throw new MediaError(400, 'bad-request', { error: 'hashes must be a list of at most 1000 lowercase sha256 hex strings' });
@@ -2113,17 +2171,20 @@ function dataWritable() {
   return ok;
 }
 
+const getUser = id => db.users.find(u => u.id === id);
+const WATCH_CREDENTIALS = createWatchCredentials({ dataDir: DATA, getUser });
+const HEALTH_UPLOAD_CREDENTIALS = createHealthUploadCredentials({ dataDir: DATA, getUser, watches: WATCH_CREDENTIALS });
 const HEART_RATE = createHeartRate({ dataDir: DATA, readSession, readBody, json,
-  readState: readStateStrict, getUser: id => db.users.find(u => u.id === id),
+  readState: readStateStrict, getUser, credentials: HEALTH_UPLOAD_CREDENTIALS,
   syncWorkoutTime(user, key, window) {
     const state = readStateStrict(user.id);
     if (!state || state === UNREADABLE) throw Error('State unavailable; training time was not updated.');
     const next = withAppleWorkoutTime(state, key, window);
     if (next) { atomicWrite(stateFile(user.id), JSON.stringify(next), 0o600); stateCache.delete(user.id); }
   } });
-const DAILY_HEALTH = createDailyHealth({ dataDir: DATA, readSession, readBody, json, getUser: id => db.users.find(u => u.id === id) });
+const DAILY_HEALTH = createDailyHealth({ dataDir: DATA, readSession, readBody, json, getUser, credentials: HEALTH_UPLOAD_CREDENTIALS });
 const WATCH_PAIRING = createWatchPairing({ dataDir: DATA, readSession, readBody, json, origin: ORIGIN,
-  getUser: id => db.users.find(u => u.id === id), address: limitAddress });
+  getUser, credentials: WATCH_CREDENTIALS, address: limitAddress });
 const routes = {
   ...WATCH_PAIRING.routes,
   ...HEART_RATE.routes,
@@ -2157,6 +2218,8 @@ const routes = {
     // that has no Coach. The key's absence is that answer.
     json(res, 200, {
       invite_only: INVITE_ONLY, allow_guest: ALLOW_GUEST,
+      // Whether this request came with a session GET /api/me would accept (the same check).
+      signed_in: !!readSession(req),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
       // Public: the sign-in screen is the first thing that reads it.
@@ -2164,7 +2227,9 @@ const routes = {
       // Public like the two flags above: the caps are not a secret, and the absence of the
       // block is how the app knows this server does not take photos and videos at all.
       ...(MEDIA_ON ? { media: mediaConfig(MEDIA_LIMITS) } : {}),
-      ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {})
+      ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {}),
+      // Its absence hides the weekly summary switch: this instance cannot send one.
+      ...(privatePlugin ? { weekly_digest: true } : {})
     });
   },
 
@@ -2434,8 +2499,10 @@ const routes = {
   'GET /api/data': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
-    const state = readStateStrict(user.id);
+    let state = readStateStrict(user.id);
     if (state === UNREADABLE) { console.error('state file unreadable for', user.id); return json(res, 503, { error: 'state unreadable' }); }
+    try { state = migratePluginState(user.id, state); }
+    catch (e) { console.error('Plugin state migration deferred:', e.message); }
     notePull(user);
     json(res, 200, { state: forClient(state), rev: state?._rev || 0 });
   },
@@ -2456,6 +2523,8 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
+    // Deleting the account during an upload must leave its files deleted.
+    if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
     if (!body.state || typeof body.state !== 'object') return json(res, 400, { error: 'state required' });
     // An object with nothing of the profile in it empties the document with the counter left
     // intact: what lands on disk is `{"_rev":n+1}`, every routine, workout and weigh-in gone, and
@@ -2516,11 +2585,17 @@ const routes = {
     // undone by the next device that merges (sync-stamps.js).
     // A document nested too deep to compare is the bad request the stringify below refuses too.
     const report = {};
+    const reset = (Number(body.state.resetAt) || 0) > storedReset;
+    let sidecar = reset ? null : undefined;
     try {
       assertStructuredStateCompatible(cur,body.state,body.capabilities);
-      if (privatePlugin?.preserveClientState(cur, body.state)) report.changed = true;
-      stampPut(cur, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, report });
-      if (preserveNutritionState(cur, body.state)) report.changed = true;
+      const legacy = !reset && hasLegacyPluginState(cur) ? splitLegacyPluginState(user.id, cur) : null;
+      if (legacy) sidecar = legacy.sidecar;
+      const currentClient = withoutPluginSidecar(legacy?.clientState ?? cur);
+      delete body.state._pluginSidecar;
+      if (preservePluginState(currentClient, body.state)) report.changed = true;
+      stampPut(currentClient, body.state, { overRead: body.baseRev != null && body.baseRev === curRev, stamped: body.stamped === true, report });
+      if (preserveNutritionState(cur, body.state, body.capabilities)) report.changed = true;
     }
     catch (e) { if(e.code==='client_update_required')return json(res,426,{error:e.message,code:e.code});if (e instanceof RangeError) return json(res, 400, { error: 'invalid state' }); throw e; }
     body.state._rev = curRev + 1;          // server-owned; whatever the client sent is ignored
@@ -2535,12 +2610,10 @@ const routes = {
     body.state._wid = crypto.randomBytes(8).toString('hex');
     // JSON.parse takes any nesting, JSON.stringify recurses and runs out of stack on a document
     // nested some thousands deep. No client builds one; it is a bad request, not a server error.
-    let text;
-    try { text = JSON.stringify(body.state); }
+    try { writePluginProfile(DATA, user.id, stateFile(user.id), cur, body.state, sidecar); }
     catch (e) { if (e instanceof RangeError) return json(res, 400, { error: 'invalid state' }); throw e; }
-    atomicWrite(stateFile(user.id), text);
     try {
-      if ((Number(body.state.resetAt) || 0) > storedReset) { HEART_RATE.removeUser(user.id); DAILY_HEALTH.removeUser(user.id); WATCH_PAIRING.removeUser(user.id); }
+      if (reset) { HEART_RATE.removeUser(user.id); DAILY_HEALTH.removeUser(user.id); WATCH_PAIRING.removeUser(user.id); }
       else HEART_RATE.prune(user.id, body.state.workouts || []);
     } catch (e) { console.error('heart-rate cleanup failed:', e.message); }
     // The stat cache cannot see this write on its own: mtime granularity is 4 ms here (ext4 on
@@ -2937,38 +3010,35 @@ const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http
 // Optional private ChatGPT connector. No coach runtime or administrator token is exposed.
 let privatePlugin = null;
 if (process.env.PLUGIN_ENABLED === '1') {
-  const [{ createPlugin }, { appendPlan, appendPlanEdit }, { appendTrainingUpdate }] = await Promise.all([
-    import('./plugin/server.js'), import('./plugin/state.js'), import('./plugin/training.js')
-  ]);
+  const { createPlugin } = await import('./plugin/server.js');
   const read = user => {
     const state = readStateStrict(user.id);
     if (state === UNREADABLE) throw Error('State unreadable; no changes made.');
-    return state || { unit: 'kg', routines: [], week: {}, customEx: [] };
+    const base = state || { unit: 'kg', routines: [], week: {}, customEx: [] };
+    return mergePluginState(base, readPluginSidecar(DATA, user.id, state));
   };
-  const persist=(user,draft)=>next=>{
+  const persist = (user, draft, current, next) => {
     // Defense in depth at the file boundary: even a future tool bug must not
     // write a draft to another account, including when the caller is an admin.
     if (!user || user.disabled || !db.users.includes(user) || draft.uid !== user.id) throw Error('Draft does not belong to the authenticated account.');
-    atomicWrite(stateFile(user.id),JSON.stringify(next),0o600);
-    try { HEART_RATE.prune(user.id, next.workouts || []); } catch (e) { console.error('heart-rate cleanup failed:', e.message); }
+    if (next === current) return next;
+    const { clientState, sidecar } = splitPluginState(next);
+    writePluginProfile(DATA, user.id, stateFile(user.id), current, clientState, sidecar, 0o600);
+    try { HEART_RATE.prune(user.id, clientState.workouts || []); } catch (e) { console.error('heart-rate cleanup failed:', e.message); }
     stateCache.delete(user.id);
     return next;
   };
-  privatePlugin = createPlugin({ origin: ORIGIN, dataDir: DATA, readSession,
-    userById: id => db.users.find(u => u.id === id), read, dailyHealth: DAILY_HEALTH,
-    append(user, draft) {
-      const next = appendPlan(read(user), draft);
-      persist(user,draft)(next);
-      return { saved: true, revision: next._rev, added_routines: draft.routines.map(r => ({ id: r.id, name: r.name })),
-        weekly_schedule_unchanged: true, instructions: 'Open or refresh the paired app to sync the new routines.' };
-    },
-    appendEdit(user,draft) {
-      const next=appendPlanEdit(read(user),draft);persist(user,draft)(next);
-      return {saved:true,revision:next._rev,routine_id:draft.routine_id,weekly_schedule_updated:draft.weekChanged,date_schedule_updated:draft.dayPlanChanged,
-        instructions:'Open or refresh the paired app to sync the plan edits.'};
-    },
-    appendTraining(user,draft) {
-      const next=appendTrainingUpdate(read(user),draft);persist(user,draft)(next);return next;
+  privatePlugin = createPlugin({
+    origin: ORIGIN,
+    dataDir: DATA,
+    readSession,
+    userById: getUser,
+    read,
+    dailyHealth: DAILY_HEALTH,
+    heartRate: HEART_RATE,
+    persistState(user, draft, reducer) {
+      const current = read(user);
+      return persist(user, draft, current, reducer(current, draft));
     },
   });
 }
@@ -2997,7 +3067,8 @@ const server = http.createServer(async (req, res) => {
       'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
       // The CF-Access-* pair: a phone's Cloudflare Access service token (frontend lib/cf-access.js),
       // for an Access application that passes OPTIONS through to the origin.
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret',
+      // X-OpenGym-Account: the account a media upload is meant for (GHSA-699c-6p5r-q574).
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret, X-OpenGym-Account',
       'Access-Control-Max-Age': '86400',
       ...(pna ? { 'Access-Control-Allow-Private-Network': 'true' } : {})
     });
@@ -3075,3 +3146,8 @@ server.headersTimeout = 60000;
 // (the tests spawn the server that way, and so does anyone running two instances on one box) has
 // no other way to learn it.
 server.listen(PORT, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
+
+installShutdown({
+  server,
+  closers: [() => saveDb()],
+});

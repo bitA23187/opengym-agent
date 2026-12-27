@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { useStore } from '../store/useStore.js'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { parseHTML } from 'linkedom'
@@ -15,8 +17,8 @@ const menuItemsOf = menu => (menu.sections ? menu.sections.flatMap(g => g.items 
 
 const mocks = vi.hoisted(() => {
   const state = {
-    S: null,
-    user: null,
+    get S() { return useStore.getState().S },
+    set S(S) { useStore.setState({ S }) },
     timer: null,
     work: null,
     startWork: vi.fn(),
@@ -43,15 +45,6 @@ const mocks = vi.hoisted(() => {
   }
   state.stopRest = vi.fn(() => { state.timer = null })
   state.stopWork = vi.fn(() => { state.work = null })
-  state.storeSnapshot = () => ({
-    S: state.S,
-    user: state.user,
-    update: mut => {
-      const next = structuredClone(state.S)
-      mut(next)
-      state.S = next
-    },
-  })
   state.uiSnapshot = () => ({
     timer: state.timer,
     work: state.work,
@@ -65,11 +58,6 @@ const mocks = vi.hoisted(() => {
   return state
 })
 
-vi.mock('../store/useStore.js', () => {
-  const useStore = selector => selector(mocks.storeSnapshot())
-  useStore.getState = mocks.storeSnapshot
-  return { useStore }
-})
 vi.mock('../store/useUI.js', () => {
   const useUI = selector => selector ? selector(mocks.uiSnapshot()) : mocks.uiSnapshot()
   useUI.getState = mocks.uiSnapshot
@@ -112,8 +100,6 @@ vi.mock('../components/WorkoutThumb.jsx', () => ({
 }))
 vi.mock('../components/DurationWheel.jsx', () => ({ durationSheet: mocks.durationSheet }))
 vi.mock('../components/WorkoutSettingsSheet.jsx', () => ({ workoutSettingsSheet: mocks.workoutSettingsSheet }))
-// api.js reads navigator.userAgent at module scope. This file installs its own DOM inside the
-// tests rather than declaring a vitest environment, so it must not depend on an ambient one.
 vi.mock('../lib/api.js', () => ({
   api: vi.fn(() => Promise.resolve({})),
   beacon: vi.fn(),
@@ -137,7 +123,7 @@ function workout(entries, cur = 0, overrides = {}) {
   const { active: activeOverrides = {}, ...stateOverrides } = overrides
   return {
     unit: 'kg', restSec: 90, sound: false, effort: 'none', gifSize: 'full',
-    workouts: [], exWeights: {}, routines: [],
+    workouts: [], exWeights: {}, routines: [], week: {}, dayPlan: {},
     active: { id: 'active', name: 'Test workout', start: Date.now(), cur, entries, ...activeOverrides },
     ...stateOverrides,
   }
@@ -168,6 +154,7 @@ function installDom() {
 }
 
 async function mount(entries, cur = 0, overrides = {}) {
+  if (root) await unmount()
   mocks.S = workout(entries, cur, overrides)
   installDom()
   await act(async () => { root.render(React.createElement(Workout)) })
@@ -251,7 +238,7 @@ async function rerenderAt(cur) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.user = null
+  useStore.setState({ user: null })
   mocks.timer = null
   mocks.work = null
   mocks.scrollCalls.length = 0
@@ -865,7 +852,7 @@ describe('Workout discard timer lifecycle', () => {
 // own origin, nothing on a phone, where the api() call beside it reaches the server).
 describe('Workout live-presence heartbeat', () => {
   it('leaving the screen signed in sends the "left" signal through beacon() and the API, as navigated', async () => {
-    mocks.user = { id: 'u1', name: 'Boris' }
+    useStore.setState({ user: { id: 'u1', name: 'Boris' } })
     await mount([exercise('plain-bench', [false])])
     expect(api).toHaveBeenCalledWith('/api/activity', expect.objectContaining({ method: 'POST' }))
     await unmount()
@@ -899,7 +886,7 @@ describe('Workout live-presence "left" signal when the page goes away', () => {
   const heartbeats = () => vi.mocked(api).mock.calls.filter(([path, opts]) => path === '/api/activity' && JSON.parse(opts.body).active === true).length
   const reasons = () => vi.mocked(beacon).mock.calls.map(([, body]) => body.reason)
   const signedInMount = async () => {
-    mocks.user = { id: 'u1', name: 'Boris' }
+    useStore.setState({ user: { id: 'u1', name: 'Boris' } })
     await mount([exercise('plain-bench', [false])])
     visibility = 'visible'
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
@@ -1354,8 +1341,6 @@ describe('effort cell (colour-coded RIR/RPE quick picker)', () => {
     expect('rir' in mocks.S.active.entries[0].sets[0]).toBe(false)
   })
 
-  // The mock store is a plain snapshot with no subscription, so a click updates mocks.S but
-  // does not re-render on its own; each step is checked from its own mount rather than chained.
   const clickStep = async label => {
     await act(async () => {
       effCellList()[0].querySelector(`button[aria-label="${label}"]`)
@@ -2579,7 +2564,7 @@ describe('list layout: only what is left to do (Discord request, #241)', () => {
     mocks.scrollCalls.length = 0
     await toggleSet(0)
     await toggleSet(1)
-    await rerender()   // the mocked store does not render by itself
+    await rerender()
     expect(mocks.scrollCalls).toHaveLength(1)
     expect(mocks.scrollCalls[0].node.dataset.unitKey).toBe('1-2')
     expect(mocks.scrollCalls[0].options).toEqual({ block: 'start', behavior: 'smooth' })

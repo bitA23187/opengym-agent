@@ -26,10 +26,14 @@ try {
 }
 
 for (const t of TOOLS) {
-  server.tool(
+  server.registerTool(
     t.name,
-    t.description,
-    t.schema,
+    {
+      title: t.title,
+      description: t.description,
+      inputSchema: t.schema,
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+    },
     async (params) => {
       try {
         const result = t.handler(params || {})

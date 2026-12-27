@@ -1,4 +1,4 @@
-# Build the selective 1.4.4 fork and both locked dependency trees from this source.
+# Build the selective 1.4.5 fork and both locked dependency trees from this source.
 # No runtime modules are inherited from an older upstream image.
 FROM node:22.23.4-alpine AS dependencies
 WORKDIR /app
@@ -14,7 +14,6 @@ RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
-COPY api/ /app/
 COPY --from=dependencies /app/node_modules /app/node_modules
 COPY --from=dependencies /app/plugin/node_modules /app/plugin/node_modules
 COPY frontend/package.json /frontend/package.json
@@ -23,6 +22,7 @@ COPY frontend/src/locales/zh.js /frontend/src/locales/zh.js
 COPY frontend/src/instr/en.js /frontend/src/instr/en.js
 COPY frontend/src/instr/zh.js /frontend/src/instr/zh.js
 COPY catalogue/i18n/zh.json /catalogue/i18n/zh.json
+COPY api/ /app/
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000

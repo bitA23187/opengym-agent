@@ -2,12 +2,13 @@ import { StrengthLevelsCard } from '../components/StrengthLevel.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
+import { countedS } from '../lib/counted-log.js'
 import { EXIDX, matchExercise, betterWeight, isAssisted } from '../lib/exercises.js'
-import { lastBW, streakWeeks, setLabel, modeOf, effortOf, entriesForExercise, metricEntriesForExercise, metricModeForEntry, bestWeightForEntry, completedRepsOf, workoutDay, workoutAt } from '../lib/history.js'
-import { fmtNum, fmtDate, fmtVol, todayISO, isoOf, weekKey, weekStartOf, exerciseNameText } from '../lib/format.js'
+import { setLabel, modeOf, entriesForExercise, metricEntriesForExercise, metricModeForEntry, bestWeightForEntry, completedRepsOf, workoutDay, workoutAt } from '../lib/history.js'
+import { fmtNum, fmtDate, todayISO, isoOf, weekKey, weekStartOf, exerciseNameText } from '../lib/format.js'
 import { speedUnitOf, speedLabel, toSpeed } from '../lib/speed.js'
 import { t, exerciseNameFor, exerciseNameClass, getLang } from '../lib/i18n.js'
-import { bwSheet, goalSheet, calendarSheet, dayOverrideSheet, workoutDetailSheet, exerciseHistorySheet, WorkoutRow, bwDeltaColor, weighInsSheet } from '../sheets.jsx'
+import { bwSheet, goalSheet, calendarSheet, dayOverrideSheet, workoutDetailSheet, exerciseHistorySheet, WorkoutRow, weighInsSheet } from '../sheets.jsx'
 import LineChart from '../components/LineChart.jsx'
 import WeightRate from '../components/WeightRate.jsx'
 import Heatmap from '../components/Heatmap.jsx'
@@ -15,9 +16,9 @@ import Icon from '../components/Icon.jsx'
 import { WeeklySetsCard } from '../components/WeeklySets.jsx'
 import BodyMap, { BodyMapLegend } from '../components/BodyMap.jsx'
 import { loadOfWeeklyPlan, loadOfWorkouts, muscleBalanceWindow, rankOf, MUSCLES, MUSCLE_NAME, musclesOf } from '../lib/muscles.js'
-import { fatigueOf, strengthOf, STRENGTH_FLOOR, LB_TO_KG } from '../lib/recovery.js'
+import { fatigueOf, strengthOf, STRENGTH_FLOOR } from '../lib/recovery.js'
 import { strengthExerciseRowsForMuscle } from '../lib/strength-exercises.js'
-import { fatigueStateOf } from '../lib/recovery-view.js'
+import { fatigueStateOf, recoveryEtas, fmtRecoveryShort, fmtReadyAt } from '../lib/recovery-view.js'
 import { e1rmSeries, best1RM, formulaOf } from '../lib/onerm.js'
 import { currentDbLoad, workoutAs } from '../lib/dumbbells.js'
 import { maxRepsSeries } from '../lib/pyramid.js'
@@ -25,14 +26,16 @@ import { perSetSessions, perSetLines, dropOffSet } from '../lib/per-set.js'
 import { relativeSeries } from '../lib/relative-strength.js'
 import {
   hasEffort, hasEstimableEffort, displayScale, scaleName, toScale, avgRir, effortSummary, effortWeeks,
-  effortHistogram, isHardSet, HARD_RIR, MIN_RATED
+  effortHistogram, isHardSet, HARD_RIR, MIN_RATED, readsRatingsOnly
 } from '../lib/effort.js'
 import { anchorsByWorkout, resolveSetRir } from '../lib/recovery.js'
-import { Button, Segmented, SelectRow } from '../components/ui.jsx'
+import { bodyweightKgOf } from '../lib/bodyweight.js'
+import { Button, Row, Section, Segmented, SelectRow } from '../components/ui.jsx'
+import CardHead from '../components/CardHead.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { isWarmupRow } from '../lib/workout-model.js'
 import SleepSummary from '../components/SleepSummary.jsx'
-import { NutritionCard } from './Nutrition.jsx'
+import { NutritionWeekCard } from '../components/NutritionCards.jsx'
 
 // Set 1 to 5 on the per-set chart — system colours, so each line keeps its hue in dark mode.
 const SET_COLORS = ['var(--blue)', 'var(--green)', 'var(--orange)', 'var(--purple)', 'var(--pink)']
@@ -118,16 +121,6 @@ function fatigueLabel(value) {
   return t(state === 'ready' ? 'Ready' : state === 'recovering' ? 'Recovering' : 'Fatigued')
 }
 
-// The user's own last registered bodyweight, in kg: the body-mass part of a bodyweight
-// exercise's load for fatigue and for estimated effort, so both read the same set the same way.
-function profileBodyweightKg(S) {
-  const entries = S.bodyweight || []
-  if (!entries.length) return null
-  const last = entries.slice().sort((a, b) => String(a.d).localeCompare(String(b.d))).at(-1)
-  if (!last || !(last.w > 0)) return null
-  return S.unit === 'lb' ? last.w * LB_TO_KG : last.w
-}
-
 function MuscleBalance({ S }) {
   const [view, setView] = useState('balance')
   const [win, setWin] = useState(7)
@@ -138,8 +131,9 @@ function MuscleBalance({ S }) {
   const now = useNow()
   const lang = getLang()
   const workouts = S.workouts
-  const bodyweightKg = useMemo(() => profileBodyweightKg(S), [S.bodyweight, S.unit])
+  const bodyweightKg = useMemo(() => bodyweightKgOf(S), [S.bodyweight, S.unit])
   const fatigue = useMemo(() => fatigueOf(workouts, now, { bodyweightKg, unit: S.unit }), [workouts, now, bodyweightKg, S.unit])
+  const etas = useMemo(() => recoveryEtas(fatigue, now), [fatigue, now])
   const strength = useMemo(() => strengthOf(workouts, now, { bodyweightKg, unit: S.unit }), [workouts, now, bodyweightKg, S.unit])
   const muscleExercises = useMemo(() => (sel ? strengthExerciseRowsForMuscle(S, now, sel) : []), [S, now, sel, lang])
   const lastTrained = useMemo(() => latestMuscleTraining(workouts), [workouts])
@@ -195,15 +189,9 @@ function MuscleBalance({ S }) {
       </span>
     </div>
   })
-  const completionSummary = <>
-    {missed.length > 0 && <>
-      <h4 className="sec" style={{ marginTop: 12 }}>{on ? t('No hard sets in this period') : t('Not trained in this period')}</h4>
-      <div className="mchips">{missed.map(m => <span key={m} className="mchip miss">{t(MUSCLE_NAME[m])}</span>)}</div>
-    </>}
-    {!missed.length && worked.length > 0 &&
-      <div className="muted small" style={{ marginTop: 10 }}>{on
-        ? t('Every muscle group got at least one hard set in this period.')
-        : t('Every muscle group got some work in this period.')}</div>}
+  const completionSummary = missed.length > 0 && <>
+    <h4 className="sec" style={{ marginTop: 12 }}>{on ? t('No hard sets in this period') : t('Not trained in this period')}</h4>
+    <div className="mchips">{missed.map(m => <span key={m} className="mchip miss">{t(MUSCLE_NAME[m])}</span>)}</div>
   </>
   const weeklyToggle = rowCount => weekly && !sel && rowCount > 4 && <>
     <div style={{ height: 8 }} />
@@ -259,7 +247,16 @@ function MuscleBalance({ S }) {
       <h2>{t('Fatigue')}</h2>
       <BodyMap className="tappable hm-fatigue" load={fatigue} thresholds={FATIGUE_LEVELS} body={S.body} selected={sel} onMuscle={toggleSel} />
       <FatigueLegend />
-      <div className="muted small" style={{ marginTop: 10 }}>{t('Fatigue shows how recently each muscle was trained. High means rest.')}</div>
+      {etas.length > 0 && <div className="rec-etas" data-recovery-etas>
+        <div className="rec-etas-h">{t('Ready again')}</div>
+        {etas.map(e => <button type="button" key={e.slug} className={'rec-eta' + (sel === e.slug ? ' on' : '')} data-eta={e.slug} aria-pressed={sel === e.slug}
+          aria-label={t('{0} ready in {1} ({2})', t(MUSCLE_NAME[e.slug]), fmtRecoveryShort(e.ms), fmtReadyAt(e.at, now))} onClick={() => toggleSel(e.slug)}>
+          <span className={'rec-dot ' + e.state} aria-hidden="true" />
+          <span className="rec-n">{t(MUSCLE_NAME[e.slug])}</span>
+          <span className="rec-t">{fmtRecoveryShort(e.ms)}</span>
+          <span className="rec-at">{fmtReadyAt(e.at, now)}</span>
+        </button>)}
+      </div>}
       {sel && <div className="mrow" style={{ borderTop: 'var(--hair) solid var(--sep)', marginTop: 4, paddingTop: 10 }}>
         <span className="nm"><b>{t(MUSCLE_NAME[sel])}</b></span>
         <span className="v">{fatigueLabel(fatigue[sel])}</span>
@@ -268,7 +265,6 @@ function MuscleBalance({ S }) {
       <h2>{t('Strength')}</h2>
       <BodyMap className="tappable hm-strength" load={strength} thresholds={STRENGTH_LEVELS} body={S.body} selected={sel} onMuscle={toggleSel} />
       <StrengthLegend />
-      <div className="muted small" style={{ marginTop: 10 }}>{t('Strength shows retained muscle strength. Train again to reset it.')}</div>
       {sel && <>
         <h4 className="sec" style={{ marginTop: 14 }}>{t('Exercises')} · {t(MUSCLE_NAME[sel])}</h4>
         {/* A row quotes the exercise's estimated 1RM, so a tap opens the exercise history
@@ -321,20 +317,17 @@ function EffortCard({ S }) {
   const [win, setWin] = useState(90)
   const kind = displayScale(S)
   const hd = scaleName(kind)
-  const logged = effortSummary(S, win)
-  // Thin or missing ratings fall back to estimates (same precedence fatigue scoring
-  // uses), so imported histories get an effort card too. Well-rated windows keep
-  // their logged numbers untouched - estimates never dilute a real average.
-  const blend = logged.rated < MIN_RATED
+  const enoughRated = readsRatingsOnly(S, win)
+  const blend = !enoughRated
   // Same options as the fatigue map (unit + profile bodyweight), so a bodyweight set is
   // estimated against the same body-mass-inclusive anchor in both places.
-  const opts = useMemo(() => ({ unit: S.unit, bodyweightKg: profileBodyweightKg(S) }), [S.unit, S.bodyweight])
+  const opts = useMemo(() => ({ unit: S.unit, bodyweightKg: bodyweightKgOf(S) }), [S.unit, S.bodyweight])
   const anchors = useMemo(
     () => (blend ? anchorsByWorkout(S.workouts, opts) : new Map()),
     [blend, S.workouts, opts],
   )
   const resolve = (s, w, e) => resolveSetRir(s, s, e, w, anchors.get(w), opts)
-  const sum = blend ? effortSummary(S, win, resolve) : logged
+  const sum = blend ? effortSummary(S, win, resolve) : effortSummary(S, win)
   const weeks = blend ? effortWeeks(S, win, resolve) : effortWeeks(S, win)
   const hist = blend ? effortHistogram(S, win, resolve) : effortHistogram(S, win)
   const estimated = blend && sum.est > 0
@@ -363,9 +356,6 @@ function EffortCard({ S }) {
       <div className="small dim" style={{ marginTop: 8 }}>{estimated
         ? t('{0} rated · {1} estimated of {2} sets', sum.rated, sum.est, sum.done)
         : t('{0} of {1} finished sets rated', sum.rated, sum.done)}</div>
-      {effortOf(S) === 'none' && <div className="small" style={{ color: 'var(--yellow)', marginTop: 4 }}>
-        {t('New set ratings are off. Existing ratings still count here. Enable RIR/RPE in Settings → Workout to rate new sets.')}
-      </div>}
       {pts.length > 1 && <>
         <h4 className="sec" style={{ marginTop: 12 }}>{t('Week by week')}</h4>
         <div className="chart"><LineChart points={pts} h={140} unit={hd} color="var(--yellow)" invert={kind === 'rir'} /></div>
@@ -376,9 +366,6 @@ function EffortCard({ S }) {
         <span className="bar"><i style={{ width: Math.round(b.n / maxBin * 100) + '%', background: b.rir <= HARD_RIR ? 'var(--yellow)' : 'var(--label-3)' }} /></span>
         <span className="v">{b.n ? b.n + ' · ' + Math.round(b.pct * 100) + '%' : '–'}</span>
       </div>)}
-      <div className="small dim" style={{ marginTop: 8 }}>
-        {t('Most working sets belong close to failure, not at it. Half at the floor and half at the top still average out to a healthy-looking middle.')}
-      </div>
     </>}
   </div>
 }
@@ -386,22 +373,22 @@ function EffortCard({ S }) {
 // Stats = the analytics hub: all charts, progress and history live here.
 // The muscle volume your plan programs in a week: every weekday routine once, plus each session
 // of a running rotation (lib/muscles.js loadOfWeeklyPlan). It used to sit on Plan; it is analysis,
-// so it lives here now, next to Muscle balance, and Plan links to it (/stats?focus=weekly-volume).
+// so it lives here, next to Muscle balance.
 const PLAN_VOLUME_ROWS = 5
 export function WeeklyPlanVolume({ S }) {
   const [all, setAll] = useState(false)
   const load = loadOfWeeklyPlan(S)
   const muscles = rankOf(load).worked
   const shown = all ? muscles : muscles.slice(0, PLAN_VOLUME_ROWS)
-  const max = muscles.length ? load[muscles[0]] : 0
-  return <div className="card" id="weekly-volume" data-weekly-muscle-volume>
-    <h2 style={{ marginBottom: 2 }}>{t('Weekly muscle volume')}</h2>
-    <div className="muted small" style={{ marginBottom: 10 }}>{t('Planned sets per week, from your plan.')}</div>
-    {muscles.length ? shown.map(muscle => <div className="mrow" key={muscle}>
+  if (!muscles.length) return null
+  const max = load[muscles[0]]
+  return <div className="card" data-weekly-muscle-volume>
+    <h2>{t('Weekly muscle volume')} <span className="dim" style={{ textTransform: 'none', letterSpacing: 0 }}>· {t('Planned')}</span></h2>
+    {shown.map(muscle => <div className="mrow" key={muscle}>
       <span className="nm">{t(MUSCLE_NAME[muscle])}</span>
       <span className="bar"><i style={{ width: Math.round(load[muscle] / max * 100) + '%' }} /></span>
       <span className="v">{t('{0} sets', fmtNum(Math.round(load[muscle] * 10) / 10))}</span>
-    </div>) : <div className="muted small">{t('No muscle volume planned.')}</div>}
+    </div>)}
     {muscles.length > PLAN_VOLUME_ROWS && <>
       <div style={{ height: 8 }} />
       <Button className="weekly-plan-toggle" trailingIcon={all ? 'chevronUp' : 'chevronDown'} aria-expanded={all}
@@ -470,16 +457,9 @@ export function StatsIndex({ sections }) {
 
 export default function Stats() {
   const nav = useNavigate()
-  const S = useStore(s => s.S)
+  // Exercises kept out of progression are kept out of the statistics too (lib/counted-log.js).
+  const S = countedS(useStore(s => s.S))
   const [range, setRange] = useState(90)
-  // Plan's "Weekly muscle volume" row lands here (/stats?focus=weekly-volume). The router is a
-  // HashRouter, so the query sits in the hash; the scroll waits a frame for the page's own
-  // scroll-to-top on navigation to have happened first.
-  useEffect(() => {
-    if (!/[?&]focus=weekly-volume\b/.test(window.location.hash || '')) return
-    const frame = window.requestAnimationFrame(() => document.getElementById('weekly-volume')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }))
-    return () => window.cancelAnimationFrame(frame)
-  }, [])
   const [exId, setExId] = useState(null)
   const [exMetric, setExMetric] = useState('top')
   // What the Body weight view measures the lift by: 'e1rm' (default) or the heaviest set.
@@ -495,10 +475,7 @@ export default function Stats() {
 
   const bwPts = S.bodyweight.filter(b => range === 0 || (b.t || new Date(b.d).getTime()) > now - range * 86400000)
     .map(b => ({ t: b.t || new Date(b.d).getTime(), y: b.w, d: b.d }))
-  const bw30 = S.bodyweight.filter(b => (b.t || new Date(b.d).getTime()) > now - 30 * 86400000)
-  const bwDelta30 = bw30.length > 1 ? bw30[bw30.length - 1].w - bw30[0].w : null
   const workouts = S.workouts
-  const monthW = workouts.filter(w => workoutDay(w)?.slice(0, 7) === todayISO().slice(0, 7)).length
 
   // Dumbbell weights are read in each exercise's current meaning (lib/dumbbells.js), so the
   // chart and its best compare like with like across a switch between per bell and total.
@@ -717,21 +694,13 @@ export default function Stats() {
   if (showRel) exOpts.push({ value: 'bodyweight', label: t('Relative strength') })
 
   return <>
-    <div className="hdr"><div><h1>{t('Stats')}</h1><div className="sub">{t('Progress & history')}</div></div>
+    <div className="hdr"><div><h1>{t('Stats')}</h1></div>
       <button className="iconbtn" onClick={() => nav('/history')} aria-label={t('History')}><Icon name="history" /></button></div>
 
     <StatsIndex sections={[{value:'overview',label:t('Overview')},{value:'body',label:t('Body & health')},{value:'lifts',label:t('Lifts')},...((hasEffort(S)||hasEstimableEffort(S))?[{value:'effort',label:t('Effort')}]:[])]} />
     <section className="stats-sect" id="stats-overview" data-stats-sect="overview" aria-label={t('Overview')}>
-    <div className="tiles">
-      <div className="tile"><div className="l"><Icon name="dumbbell" />{t('Workouts')}</div><div className="v">{workouts.length}</div></div>
-      <div className="tile"><div className="l"><Icon name="calendar" />{t('This month')}</div><div className="v">{monthW}</div></div>
-      <div className="tile"><div className="l"><Icon name="flame" />{t('Week streak')}</div><div className="v">{streakWeeks(S)}</div></div>
-      <div className="tile"><div className="l"><Icon name="scale" />{t('Weight 30d')}</div><div className="v" style={{ fontSize: 22, color: bwDelta30 === null ? 'inherit' : bwDeltaColor(bwDelta30, (lastBW(S) || {}).w || 0) }}>{bwDelta30 === null ? '–' : (bwDelta30 > 0 ? '+' : '') + fmtNum(bwDelta30) + ' ' + S.unit}</div></div>
-
-    </div>
-
     <div className="card">
-      <h2>{t('Activity (last 12 months)')}</h2>
+      <CardHead title={t('Activity (last 12 months)')} onOpen={() => calendarSheet()} />
       <Heatmap
         S={S}
         metric={S.heatmapMetric === 'vol' ? 'vol' : 'time'}
@@ -750,13 +719,10 @@ export default function Stats() {
     <section className="stats-sect" id="stats-body" data-stats-sect="body" aria-label={t('Body & health')}>
       <h2 className="stats-section-title">{t('Body & health')}</h2>
     <SleepSummary />
-    <NutritionCard from="/stats" compact />
-    <div className="card row between" style={{ alignItems: 'center', gap: 12 }}>
-      <div style={{ minWidth: 0 }}><h2 style={{ margin: 0 }}>{t('Body measurements')}</h2>
-        <div className="muted small" style={{ marginTop: 4 }}>{(S.measurements || []).length
-          ? t('Last check-in {0}', fmtDate(S.measurements[S.measurements.length - 1].d, true))
-          : t('Waist, arms, body fat and anything else you measure, each with its own curve.')}</div></div>
-      <Button size="sm" variant="tinted" trailingIcon="chevronRight" style={{ flexShrink: 0 }} onClick={() => nav('/measurements')}>{t('Open')}</Button>
+    <NutritionWeekCard />
+    <div className="card">
+      <CardHead title={t('Body measurements')} meta={S.measurements?.length > 0 && fmtDate(S.measurements.at(-1).d, true)}
+        onOpen={() => nav('/measurements')} />
     </div>
       <div className="card">
         <div className="row between bw-head" style={{ marginBottom: 8 }}>
@@ -785,16 +751,6 @@ export default function Stats() {
     {/* This week's working sets per main muscle against a target range (lib/muscle-targets.js). */}
     {workouts.length > 0 && <WeeklySetsCard S={S} />}
     {S.routines.length > 0 && <WeeklyPlanVolume S={S} />}
-    {workouts.length > 0 && <div className="card row between" style={{ alignItems: 'center', gap: 12 }}>
-      <div style={{ minWidth: 0 }}><h2 style={{ margin: 0 }}>{t('Structural balance')}</h2>
-        <div className="muted small" style={{ marginTop: 4 }}>{t('See which lift is holding back the rest.')}</div></div>
-      <Button size="sm" variant="tinted" trailingIcon="chevronRight" style={{ flexShrink: 0 }} onClick={() => nav('/structural-balance')}>{t('Open')}</Button>
-    </div>}
-    {workouts.length > 0 && <div className="card row between" style={{ alignItems: 'center', gap: 12 }}>
-      <div style={{ minWidth: 0 }}><h2 style={{ margin: 0 }}>{t('Progress photos')}</h2>
-        <div className="muted small" style={{ marginTop: 4 }}>{t('Every photo you kept with a workout, lined up by date. Plus a before/after slider.')}</div></div>
-      <Button size="sm" variant="tinted" trailingIcon="chevronRight" style={{ flexShrink: 0 }} onClick={() => nav('/progress-photos')}>{t('Open')}</Button>
-    </div>}
       <div className="card">
         <h2>{t('Exercise progress')}</h2>
         {exHist.length ? <>
@@ -841,7 +797,7 @@ export default function Stats() {
             const inRange = relPts.filter(p => p.t >= exFrom)
             const first = inRange[0], last = inRange[inRange.length - 1]
             return <div className="small dim" style={{ marginTop: 4 }}>
-              {t('Body weight over this period: {0} → {1}. Bodyweight and assisted exercises count your body weight as part of the load.', fmtNum(first.bw) + ' ' + S.unit, fmtNum(last.bw) + ' ' + S.unit)}
+              {t('Body weight')} {fmtNum(first.bw)} → {fmtNum(last.bw)} {S.unit}
             </div>
           })()}
           {onSets && (perSet.drop || perSet.hidden > 0) && <div className="small dim" style={{ marginTop: 4 }}>
@@ -850,13 +806,18 @@ export default function Stats() {
             {perSet.hidden > 0 && t('Only the first {0} sets are drawn.', perSet.ns.length)}
           </div>}
           {onE1 && <div className="small dim" style={{ marginTop: 4 }}>
-            {t('Best estimate from {0} on {1}. An estimate, not a tested max.', fmtNum(e1Best.w) + ' ' + S.unit + ' × ' + e1Best.r, fmtDate(e1Best.d, true))}
+            {fmtNum(e1Best.w)} {S.unit} × {e1Best.r} · {fmtDate(e1Best.d, true)}
           </div>}
           {!onEff && !onE1 && !onMax && !onSets && !onRel && showEff && <div className="small dim" style={{ marginTop: 4 }}>
             {t('A fuller dot means less left in the tank. The same weight at a lower {0} is progress the line alone doesn’t show.', hd)}
           </div>}
         </> : <div className="muted small">{t('Finish your first workout and your progress curves will show up here.')}</div>}
       </div>
+      <Section>
+        <Row title={t('Tools')} accessory="chevron" onClick={() => nav('/tools')} />
+        {workouts.length > 0 && <Row title={t('Structural balance')} accessory="chevron" onClick={() => nav('/structural-balance')} />}
+        {workouts.length > 0 && <Row title={t('Progress photos')} accessory="chevron" onClick={() => nav('/progress-photos')} />}
+      </Section>
     </section>
     {(hasEffort(S)||hasEstimableEffort(S)) && <section className="stats-sect" id="stats-effort" data-stats-sect="effort" aria-label={t('Effort')}>
       <EffortCard S={S} />

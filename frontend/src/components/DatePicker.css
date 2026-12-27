@@ -1,3 +1,7 @@
-.date-picker{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--label-2);margin:0 0 20px;min-width:0}
+.date-picker{display:flex;align-items:center;gap:4px;min-width:0;margin:0;color:var(--label-2)}
 .date-picker>.icn{flex:none}
-.date-picker .field{width:auto;min-width:0;max-width:100%;border:var(--hair) solid var(--sep)}
+/* Extra class: this file loads before index.css, whose .field would win otherwise. */
+.date-picker .field.date-picker-field{position:relative;width:auto;min-width:0;max-width:100%;padding:6px;border:0;background:none;font-size:15px;font-weight:600}
+/* The icon in front already says it is a calendar. The browser's own button stays as an
+   invisible layer over the whole field, so a click anywhere opens the calendar. */
+.date-picker-field::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;margin:0;opacity:0;cursor:pointer}

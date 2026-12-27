@@ -508,4 +508,28 @@ describe('a rotation pass a merge leaves complete', () => {
     expect(q.startsOn).toBe('2026-09-12')
     expect(q.since).toBeGreaterThanOrEqual(now)
   })
+
+  it('persists in-progress active workout edits locally without scheduling server pushes or marking state owed', async () => {
+    vi.useFakeTimers()
+    signedIn({ ...clone(DEF), _ts: 100, workouts: [workout('w1')], active: { id: 'live', cur: 0, entries: [{ id: '0293', sets: [{ w: 60, r: 8, done: false }] }] } })
+    localStorage.setItem('gym_sync', JSON.stringify({ rev: 1, ts: 100 }))
+
+    useStore.getState().update(s => {
+      s.active.entries[0].sets[0].w = 62.5
+      s.active.entries[0].sets[0].done = true
+    }, true)
+
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(puts()).toHaveLength(0)
+    expect(useStore.getState().S._ts).toBe(100)
+    expect(useStore.getState().unsyncedChanges().owed).toBe(false)
+    expect(JSON.parse(localStorage.getItem('gym_state_v1')).active.entries[0].sets[0]).toMatchObject({ w: 62.5, done: true })
+
+    api.mockResolvedValueOnce({ ok: true, rev: 2 })
+    useStore.getState().update(s => { s.restSec = 120 }, true)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0].state.active).toBeUndefined()
+    expect(puts()[0].state.restSec).toBe(120)
+  })
 })

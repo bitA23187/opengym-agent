@@ -49,7 +49,9 @@ public class MainActivity extends BridgeActivity {
         // env(safe-area-inset-top) went to 0 on every start.
         View holder = (View) web.getParent();
         ViewCompat.setOnApplyWindowInsetsListener(holder, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            // Ignoring visibility: Home hides the status bar at its top (SystemBarsPlugin), and the
+            // page must not move up and down with it.
+            Insets bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             float density = v.getResources().getDisplayMetrics().density;
             barTop = bars.top / density;
             barBottom = bars.bottom / density;

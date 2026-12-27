@@ -63,6 +63,14 @@ describe('perSetSessions', () => {
     expect(a.y).toBe(b.y)
   })
 
+  it('plots activation reps for e1rm and total reps for the rep chart', () => {
+    const left = done(60, 16, { type: 'restpause', clusters: [{ r: 5 }, { r: 3 }] })
+    const right = done(60, 12, { type: 'restpause', clusters: [{ r: 4 }] })
+    const ws = [workout(1, '2026-09-01', entry([left, { sides: { L: left, R: right } }]))]
+    expect(perSetSessions(ws, LIFT, { metric: 'e1rm' })[0].sets.map(s => s.y)).toEqual([76, 76])
+    expect(perSetSessions(ws, LIFT, { metric: 'reps' })[0].sets.map(s => s.y)).toEqual([16, 28])
+  })
+
   it('skips sessions with nothing plottable, other exercises, and timed or cardio rows', () => {
     const ws = [
       workout(1, '2026-09-01', entry([{ w: 60, r: 8, done: false }])),

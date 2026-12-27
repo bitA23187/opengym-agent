@@ -9,7 +9,7 @@
 // grid, a main file only once it is opened (or made local by the sync), nothing ever loaded from
 // a server URL. They are the owner's own: no Coach payload, MCP tool, plan file or "Copy as text"
 // reads `media`; only the zip backup carries the files.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
@@ -44,21 +44,24 @@ export const serverTakesWorkoutMedia = (user, config) => !user || !config || !co
  * The grid of a workout's photos and videos with its Add tile. `hint` adds the one-line
  * explanation shown on the finish screen while there is nothing yet. Nothing at all while there
  * is nothing to show and nothing could be added (a server that does not keep them, a browser
- * that cannot store them).
+ * that cannot store them). With `addRef` the first one is added from elsewhere (the ⋯ menu of the
+ * workout's sheet): the ref holds `{ open, disabled }` while one may be added, and the section
+ * stays out of sight until there is something in it.
  */
-export default function WorkoutMediaSection({ w, hint = false }) {
+export default function WorkoutMediaSection({ w, hint = false, addRef }) {
   const rec = useRecord(w)
   const update = useStore(s => s.update)
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
   const { pick, busy, warning, note, storable, showAdd: pickerShowsAdd, canAdd: pickerCanAdd } = useMediaPicker()
   const fileRef = useRef(null)
-  if (!rec) return null
   const list = workoutMediaOf(rec)
   const room = WORKOUT_MEDIA_MAX - list.length
   const showAdd = pickerShowsAdd && serverTakesWorkoutMedia(user, config)
   const canAdd = pickerCanAdd && showAdd
-  if (!list.length && !(showAdd && storable)) return null
+  const shown = !!rec && (list.length > 0 || (showAdd && storable))
+  useImperativeHandle(addRef, () => (shown && showAdd && room > 0 ? { open: () => fileRef.current?.click(), disabled: !canAdd } : null))
+  if (!shown) return null
 
   const onFiles = async ev => {
     const picked = [...(ev.target.files || [])]
@@ -83,7 +86,7 @@ export default function WorkoutMediaSection({ w, hint = false }) {
     if (added) syncMedia({ force: true })
   }
 
-  return <div className="wmedia">
+  return <div className="wmedia" hidden={!!addRef && !list.length && !busy && !warning}>
     <div className="small muted wmedia-h">{t('Photos & videos')}</div>
     {(list.length > 0 || showAdd) && <div className="wmedia-grid">
       {list.map((m, i) => (

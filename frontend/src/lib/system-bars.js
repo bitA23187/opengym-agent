@@ -13,6 +13,19 @@ const barsPlugin = () => pluginP || (pluginP = (async () => {
   return { SystemBars: registerPlugin('SystemBars') }
 })().catch(() => null))
 
+// Home at its top takes the status bar away (lib/use-immersive-top.js).
+let statusBar = true
+export async function setStatusBarVisible(visible) {
+  if (statusBar === visible) return
+  statusBar = visible
+  try {
+    const p = await barsPlugin()
+    if (p) await p.SystemBars.setStatusBar({ visible })
+  } catch {
+    // An older APK without the method: the bar stays.
+  }
+}
+
 let last = null
 export async function setSystemBarsLight(light) {
   light = !!light

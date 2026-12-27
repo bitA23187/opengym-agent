@@ -2,21 +2,21 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import SyncBanner, { PENDING_GRACE_MS, useConnectionTrouble } from './SyncBanner.jsx'
+import SyncBanner, { PROBLEM_GRACE_MS } from './SyncBanner.jsx'
 import { connectionView } from './ServerSync.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-/* The connection indicator: every way the app can be without its server gets a line that stays
-   while the condition lasts — offline, an error with its HTTP code, a server that refuses this
-   device, an answer that is not openGym's, a guest in a browser — and says what to do about it.
-   A phone kept local on purpose gets no line at all (#454).
-   Never in the public demo, never during the phone's first-launch choice, and a change merely
-   waiting for its push does not flash it. The store is a stand-in: its `sync` is what each test
-   sets; ServerSync.jsx (the words and the actions) is the real one. */
+/* The connection indicator. A server that refuses this device, a sign-in question still open and a
+   guest in a browser get a line at once. Changes that cannot reach the server get one after the
+   grace period, with the reason; an outage with nothing to send only sets the dot (connTrouble).
+   A phone kept local on purpose gets no line at all (#454), nor does the public demo or the
+   phone's first-launch choice. The store is a stand-in: its `sync` is what each test sets;
+   ServerSync.jsx (the words and the actions) is the real one. */
 const mocks = vi.hoisted(() => {
   const state = { MOBILE: false, DEMO: false, webauthn: true, user: null, guest: false, onboarding: false, sync: null, S: {}, sheets: [], navs: [] }
   state.toast = vi.fn()
+  state.connTrouble = false
   state.syncNow = vi.fn(async () => state.sync)
   state.passkeyLogin = vi.fn(async () => ({ id: 'u1', name: 'andi' }))
   state.update = vi.fn(mut => { state.S = { ...state.S }; mut(state.S) })
@@ -36,6 +36,7 @@ vi.mock('../store/useUI.js', () => {
   const snap = () => ({ toast: (...a) => mocks.toast(...a), openSheet: (render, opts) => { mocks.sheets.push({ render, opts }); return {} } })
   const useUI = selector => selector ? selector(snap()) : snap()
   useUI.getState = snap
+  useUI.setState = next => { mocks.connTrouble = next.connTrouble }
   return { useUI }
 })
 vi.mock('react-router-dom', () => ({ useNavigate: () => to => mocks.navs.push(to) }))
@@ -55,10 +56,17 @@ const network = on => {
   window.dispatchEvent(new Event(on ? 'online' : 'offline'))
 }
 
+const visibility = state => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
 let host, root
 beforeEach(() => {
+  vi.useFakeTimers()
+  visibility('visible')
   network(true)
-  Object.assign(mocks, { MOBILE: false, DEMO: false, webauthn: true, user: { id: 'u1', name: 'andi' }, guest: false, onboarding: false, sync: sync('ok'), S: {} })
+  Object.assign(mocks, { MOBILE: false, DEMO: false, webauthn: true, user: { id: 'u1', name: 'andi' }, guest: false, onboarding: false, sync: sync('ok'), S: {}, connTrouble: false })
   mocks.sheets.length = 0
   mocks.navs.length = 0
   mocks.toast.mockClear(); mocks.syncNow.mockClear(); mocks.passkeyLogin.mockClear(); mocks.update.mockClear()
@@ -73,6 +81,8 @@ afterEach(() => {
 })
 
 const render = () => act(() => root.render(<SyncBanner />))
+const pass = ms => act(() => { vi.advanceTimersByTime(ms) })
+const outlast = () => { render(); pass(PROBLEM_GRACE_MS) }
 const bar = () => host.querySelector('.conn-bar')
 const text = () => host.querySelector('.conn-t')?.textContent || null
 const button = () => host.querySelector('button.conn')
@@ -87,36 +97,67 @@ describe('connected and in step', () => {
     expect(conn()).toBe('')
   })
 
-  // QA, v1.3.9: with nothing waiting, the line came only with the next sync attempt, some 17 s
-  // after the browser said it was offline, and Settings said "All synced" until then.
-  it('the device going offline is said at once, not at the next sync attempt, and goes when it is back', async () => {
+  it('the device going offline is known at once, and shown only as a dot once it lasts', () => {
     render()
-    expect(bar()).toBeNull()
     act(() => network(false))
-    expect(text()).toBe('Offline. Showing the last copy synced with the server.')
-    expect(bar().className).toContain('off')
-    expect(label()).toBe('Try again')
     expect(connectionView(sync('ok'), { online: false }).line).toBe('Offline. The server can’t be reached')
+    pass(PROBLEM_GRACE_MS)
+    expect(bar()).toBeNull()
+    expect(mocks.connTrouble).toBe(true)
     act(() => network(true))
-    expect(bar()).toBeNull()
-  })
-
-  it('a change waiting while the device is offline says it is kept here, after the same grace as ever', () => {
-    vi.useFakeTimers()
-    network(false)
-    mocks.sync = sync('pending', { pending: true })
-    render()
-    expect(bar()).toBeNull()
-    act(() => { vi.advanceTimersByTime(PENDING_GRACE_MS) })
-    expect(text()).toBe('Offline. Your changes are saved on this device and sync when you’re back online.')
+    expect(mocks.connTrouble).toBe(false)
   })
 })
 
-describe('not connected — it says so, and what to do', () => {
+describe('a connection that drops for a moment', () => {
+  const states = [
+    ['offline', { offline: true, pending: true }], ['offline', { offline: true }],
+    ['error', { pending: true, lastError: { status: 502 } }], ['pending', { pending: true }],
+  ]
+
+  it.each(states)('%s %o says nothing inside the grace period', (status, extra) => {
+    mocks.sync = sync(status, extra)
+    render()
+    pass(PROBLEM_GRACE_MS - 100)
+    expect(bar()).toBeNull()
+    expect(mocks.connTrouble).toBe(false)
+    mocks.sync = sync('ok', { lastSynced: Date.now() })
+    render()
+    pass(PROBLEM_GRACE_MS)
+    expect(bar()).toBeNull()
+    expect(mocks.connTrouble).toBe(false)
+    expect(conn()).toBe('')
+  })
+
+  it('coming back to the app starts the wait over, and time in the background does not count', () => {
+    mocks.sync = sync('offline', { offline: true, pending: true })
+    render()
+    pass(PROBLEM_GRACE_MS - 100)
+    act(() => visibility('hidden'))
+    pass(PROBLEM_GRACE_MS * 10)
+    expect(bar()).toBeNull()
+    act(() => visibility('visible'))
+    pass(PROBLEM_GRACE_MS - 100)
+    expect(bar()).toBeNull()
+    pass(100)
+    expect(bar()).not.toBeNull()
+  })
+
+  it('an outage that lasts with nothing to send is a dot, not a line', () => {
+    for (const [status, extra] of [['offline', { offline: true }], ['error', { lastError: { status: 502 } }]]) {
+      mocks.sync = sync(status, extra)
+      outlast()
+      expect(bar(), status).toBeNull()
+      expect(mocks.connTrouble, status).toBe(true)
+    }
+  })
+})
+
+describe('changes that cannot reach the server — it says so, and what to do', () => {
   it('offline with changes waiting: kept on this device, and a retry that reports back', async () => {
     network(false)
     mocks.sync = sync('offline', { offline: true, pending: true, lastError: { status: 0, code: 'network' } })
-    render()
+    outlast()
     expect(text()).toBe('Offline. Your changes are saved on this device and sync when you’re back online.')
     expect(bar().className).toContain('off')
     expect(label()).toBe('Try again')
@@ -127,18 +168,11 @@ describe('not connected — it says so, and what to do', () => {
     expect(mocks.toast).toHaveBeenCalledWith('Offline. The server can’t be reached')
   })
 
-  it('offline with nothing waiting: the copy on screen is the last synced one', () => {
-    network(false)
-    mocks.sync = sync('offline', { offline: true, lastError: { status: 0, code: 'timeout' } })
-    render()
-    expect(text()).toBe('Offline. Showing the last copy synced with the server.')
-  })
-
   // A proxy answering 502 without a CORS header fails fetch exactly as no network does; the phone
   // was online and still read "Offline … sync when you are back online" (Android QA, v1.3.9).
   it('the server out of reach while the device is online is the server, not the device', async () => {
     mocks.sync = sync('offline', { offline: true, pending: true, lastError: { status: 0, code: 'network' } })
-    render()
+    outlast()
     expect(text()).toBe('Your server can’t be reached. Your changes are saved on this device and sync once it answers again.')
     expect(bar().className).toContain('off')
     expect(label()).toBe('Try again')
@@ -146,26 +180,25 @@ describe('not connected — it says so, and what to do', () => {
     expect(mocks.toast).toHaveBeenCalledWith('The server cannot be reached')
   })
 
-  it('with nothing waiting it shows the last copy, and the words follow the network as it goes and comes', () => {
-    mocks.sync = sync('offline', { offline: true, lastError: { status: 0, code: 'network' } })
-    render()
-    expect(text()).toBe('Your server can’t be reached. Showing the last copy synced with it.')
+  it('the words follow the network as it goes and comes', () => {
+    mocks.sync = sync('offline', { offline: true, pending: true, lastError: { status: 0, code: 'network' } })
+    outlast()
     act(() => network(false))
-    expect(text()).toBe('Offline. Showing the last copy synced with the server.')
+    expect(text()).toBe('Offline. Your changes are saved on this device and sync when you’re back online.')
     act(() => network(true))
-    expect(text()).toBe('Your server can’t be reached. Showing the last copy synced with it.')
+    expect(text()).toBe('Your server can’t be reached. Your changes are saved on this device and sync once it answers again.')
   })
 
   it('a server error carries its HTTP code, for whoever runs the server', () => {
     mocks.sync = sync('error', { pending: true, lastError: { status: 502, code: 'http' } })
-    render()
+    outlast()
     expect(text()).toBe('Your server answered with an error (HTTP 502). Your changes are kept here.')
     expect(bar().className).toContain('bad')
   })
 
   it('an answer that is not openGym\'s (a proxy\'s login page) is named as such', () => {
-    mocks.sync = sync('error', { lastError: { status: 200, code: 'bad-response' } })
-    render()
+    mocks.sync = sync('error', { pending: true, lastError: { status: 200, code: 'bad-response' } })
+    outlast()
     expect(text()).toBe('Sync could not read the server response (HTTP 200). Your changes are saved on this device. Try again; if it continues, check the server address and access settings.')
   })
 
@@ -227,7 +260,7 @@ describe('no server at all', () => {
   it('a paired phone whose server cannot be reached still hears it', () => {
     mocks.MOBILE = true
     mocks.sync = sync('offline', { pending: true })
-    render()
+    outlast()
     expect(text()).toBe('Your server can’t be reached. Your changes are saved on this device and sync once it answers again.')
   })
 
@@ -294,9 +327,9 @@ describe('hiding the no-server line', () => {
 
   it('hidden, a problem with a server still shows, and has no × of its own', () => {
     mocks.S = { connLocal: false }
-    for (const [st, extra] of [['offline', { pending: true }], ['error', { lastError: { status: 502 } }], ['auth', {}], ['held', {}]]) {
+    for (const [st, extra] of [['offline', { pending: true }], ['error', { pending: true, lastError: { status: 502 } }], ['auth', {}], ['held', {}]]) {
       mocks.sync = sync(st, extra)
-      render()
+      outlast()
       expect(bar(), st).not.toBeNull()
       expect(close(), st).toBeNull()
     }
@@ -336,49 +369,28 @@ describe('where it never shows', () => {
 })
 
 describe('a change waiting while the server is reachable', () => {
-  it('does not flash: only a wait longer than the grace period is shown', () => {
-    vi.useFakeTimers()
+  it('is shown once it has waited longer than the grace period', () => {
     mocks.sync = sync('pending', { pending: true })
-    render()
-    expect(bar()).toBeNull()
-    act(() => { vi.advanceTimersByTime(PENDING_GRACE_MS - 100) })
-    expect(bar()).toBeNull()
-    act(() => { vi.advanceTimersByTime(200) })
+    outlast()
     expect(text()).toBe('Not synced yet. Tap to retry.')
     expect(label()).toBeNull()   // the sentence already says "tap to retry"
-  })
-
-  it('a push that lands inside the grace period never shows it at all', () => {
-    vi.useFakeTimers()
-    mocks.sync = sync('pending', { pending: true })
-    render()
-    act(() => { vi.advanceTimersByTime(PENDING_GRACE_MS / 2) })
-    mocks.sync = sync('ok', { lastSynced: Date.now() })
-    render()
-    act(() => { vi.advanceTimersByTime(PENDING_GRACE_MS) })
-    expect(bar()).toBeNull()
-    expect(conn()).toBe('')
   })
 })
 
 // Settings → "Show connection status" (#369, #330): off hides the bar in every state; a problem
-// then shows as a dot (useConnectionTrouble), and a device with no server never gets one.
+// then shows as a dot (connTrouble), and a device with no server never gets one.
 describe('with the connection status switched off', () => {
-  const Probe = () => <i className="probe" data-trouble={String(useConnectionTrouble())} />
-  const both = () => act(() => root.render(<><SyncBanner /><Probe /></>))
-  const trouble = () => host.querySelector('.probe').dataset.trouble === 'true'
-
   it('hides the bar whatever it would say, and gives the page its height back', () => {
     for (const [st, extra, who] of [
-      ['offline', { pending: true }, {}], ['error', { lastError: { status: 502 } }, {}], ['auth', {}, {}], ['held', {}, {}],
+      ['offline', { pending: true }, {}], ['error', { pending: true, lastError: { status: 502 } }, {}], ['auth', {}, {}], ['held', {}, {}],
       ['local', {}, { user: null, guest: true }],
     ]) {
       Object.assign(mocks, { MOBILE: false, user: { id: 'u1', name: 'andi' }, guest: false }, who, { sync: sync(st, extra), S: { connStatus: true } })
-      both()
+      outlast()
       expect(bar(), st).not.toBeNull()
       expect(conn(), st).not.toBe('')
       mocks.S = { connStatus: false }
-      both()
+      outlast()
       expect(bar(), st).toBeNull()
       expect(conn(), st).toBe('')
     }
@@ -387,48 +399,47 @@ describe('with the connection status switched off', () => {
   it('an older profile without the setting still shows it', () => {
     mocks.S = {}
     mocks.sync = sync('offline', { pending: true })
-    both()
+    outlast()
     expect(bar()).not.toBeNull()
-    expect(trouble()).toBe(false)
+    expect(mocks.connTrouble).toBe(false)
   })
 
   it('a dot for offline, an error, a refusal and an open sign-in question', () => {
     mocks.S = { connStatus: false }
     for (const st of ['offline', 'error', 'auth', 'held']) {
       mocks.sync = sync(st, st === 'error' ? { lastError: { status: 500 } } : {})
-      both()
-      expect(trouble(), st).toBe(true)
+      outlast()
+      expect(mocks.connTrouble, st).toBe(true)
     }
     mocks.sync = sync('ok')
-    both()
-    expect(trouble()).toBe(false)
+    outlast()
+    expect(mocks.connTrouble).toBe(false)
   })
 
-  it('a change waiting gets the dot only after the grace period', () => {
-    vi.useFakeTimers()
+  it('the refusal and the open question get their dot at once', () => {
     mocks.S = { connStatus: false }
-    mocks.sync = sync('pending', { pending: true })
-    both()
-    expect(trouble()).toBe(false)
-    act(() => { vi.advanceTimersByTime(PENDING_GRACE_MS + 100) })
-    expect(trouble()).toBe(true)
+    for (const st of ['auth', 'held']) {
+      mocks.sync = sync(st)
+      render()
+      expect(mocks.connTrouble, st).toBe(true)
+    }
   })
 
   it('never for a phone kept local or a guest: no server is a choice, not a fault', () => {
     mocks.S = { connStatus: false }
     Object.assign(mocks, { MOBILE: true, user: null, guest: true, sync: sync('local', { server: null }) })
-    both()
-    expect(trouble()).toBe(false)
+    outlast()
+    expect(mocks.connTrouble).toBe(false)
     Object.assign(mocks, { MOBILE: false, user: null, guest: true, sync: sync('local') })
-    both()
-    expect(trouble()).toBe(false)
+    outlast()
+    expect(mocks.connTrouble).toBe(false)
   })
 
   it('no dot while the bar is on: it already says so', () => {
     mocks.S = { connStatus: true }
     mocks.sync = sync('offline', { pending: true })
-    both()
+    outlast()
     expect(bar()).not.toBeNull()
-    expect(trouble()).toBe(false)
+    expect(mocks.connTrouble).toBe(false)
   })
 })

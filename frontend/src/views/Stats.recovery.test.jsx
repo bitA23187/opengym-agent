@@ -239,13 +239,13 @@ describe('Stats muscle recovery view runtime', () => {
     await click(viewButton('Fatigue'))
     expectPressed(viewButton('Fatigue'))
     expect(lastMap().thresholds).toBeTruthy()
-    expect(container.textContent).toContain('Fatigue shows how recently each muscle was trained. High means rest.')
+    expect(container.querySelector('.hm-legend.hm-fatigue')).toBeTruthy()
     expect(container.querySelector('[data-selected-muscle="chest"]')).toBeTruthy()
 
     await click(viewButton('Strength'))
     expectPressed(viewButton('Strength'))
     expect(lastMap().thresholds.at(-1)).toEqual({ at: 1, level: 4 })
-    expect(container.textContent).toContain('Strength shows retained muscle strength. Train again to reset it.')
+    expect(container.querySelector('.hm-legend.hm-strength')).toBeTruthy()
 
     await click(viewButton('Muscle balance'))
     expectPressed(balanceRangeButton('30d'))

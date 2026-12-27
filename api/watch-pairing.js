@@ -6,8 +6,8 @@ import { generate, correction } from './vendor/lean-qr-nano.mjs';
 const hash = s => crypto.createHash('sha256').update(s).digest('hex');
 const normalizeCode = value => typeof value === 'string' ? value.toUpperCase().replace(/[ -]/g, '') : '';
 
-export function createWatchPairing({ dataDir, getUser, readSession, readBody, json, origin, address = req => req.socket?.remoteAddress || 'unknown', now = Date.now }) {
-  const credentials = createWatchCredentials({ dataDir, getUser, now });
+export function createWatchPairing({ dataDir, getUser, readSession, readBody, json, origin, credentials: sharedCredentials, address = req => req.socket?.remoteAddress || 'unknown', now = Date.now }) {
+  const credentials = sharedCredentials || createWatchCredentials({ dataDir, getUser, now });
   const sessions = new Map(); // Only short-lived redemption material; never health data.
   const starts = createWindow({ max: 8, windowMs: 60000, maxKeys: 10000, now });
   const actions = createWindow({ max: 60, windowMs: 60000, maxKeys: 10000, now });

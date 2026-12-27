@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { estimate1RM, bestSetOf, e1rmSeries, best1RM, is1RMRecord, REP_CAP, WEIGHTED_REP_CAP, FORMULAS, calculate1RMAccuracy, formulaOf } from './onerm.js'
+import { estimate1RM, bestSetOf, e1rmSeries, best1RM, is1RMRecord, oneRmRepsOf, REP_CAP, WEIGHTED_REP_CAP, FORMULAS, calculate1RMAccuracy, formulaOf } from './onerm.js'
 
 describe('estimate1RM', () => {
   it('returns the load unchanged for a single rep', () => {
@@ -328,18 +328,34 @@ describe('drop-sets, rest-pause sets and 1RM', () => {
     expect(bestSetOf(entry)).toEqual(bestSetOf({ id: 'x', sets: [{ w: 100, r: 5, done: true }] }))
   })
 
-  it('estimates only from the row\'s own w/r, ignoring rest-pause bursts', () => {
-    const entry = { id: 'x', sets: [
-      { type: 'restpause', w: 60, r: 8, done: true, clusters: [{ r: 4, restSec: 15 }, { r: 3, restSec: 15 }] },
-    ] }
-    expect(bestSetOf(entry)).toEqual(bestSetOf({ id: 'x', sets: [{ w: 60, r: 8, done: true }] }))
+  it('uses the activation set for the estimate, trend and PR when live bursts bring the total past the cap', () => {
+    const entry = { id: 'x', sets: [{
+      type: 'restpause', w: 60, r: 16, done: true,
+      clusters: [4, 2, 1, 1].map(r => ({ r, restSec: 15 })),
+    }] }
+    expect(bestSetOf(entry)).toEqual({ w: 60, r: 8, est: 76 })
+    const state = { workouts: [{ d: '2026-10-01', entries: [entry] }] }
+    expect(e1rmSeries(state, 'x')).toMatchObject([{ w: 60, r: 8, y: 76 }])
+    expect(is1RMRecord(state, 'x', { id: 'x', sets: [{ w: 60, r: 9, done: true }] })).toMatchObject({ est: 78, prev: 76 })
   })
 
-  it('refuses to estimate a planned rest-pause row once its total reps exceed REP_CAP, same as any other high-rep set', () => {
-    const entry = { id: 'x', sets: [
-      { type: 'restpause', w: 60, r: 20, done: true, clusters: [{ r: 10, restSec: 15 }, { r: 5, restSec: 15 }, { r: 3, restSec: 15 }, { r: 1, restSec: 15 }, { r: 1, restSec: 15 }] },
-    ] }
-    expect(bestSetOf(entry)).toBeNull()
+  it('uses the largest burst if an older planned row stores the entire set in its bursts', () => {
+    const row = { type: 'restpause', w: 60, r: 20, done: true, clusters: [10, 5, 3, 1, 1].map(r => ({ r, restSec: 15 })) }
+    expect(bestSetOf({ id: 'x', sets: [row] })).toEqual({ w: 60, r: 10, est: 80 })
+  })
+
+  it('honours the plugin’s explicit initial burst and reads a cluster set by its largest mini-set', () => {
+    const row = { type: 'restpause', r: 12, clusters: [{ r: 5, restSec: 0 }, { r: 7, restSec: 15 }] }
+    expect(oneRmRepsOf(row)).toBe(5)
+    expect(oneRmRepsOf({ ...row, cluster: true })).toBe(7)
+  })
+
+  it('uses the completed side’s activation reps and still caps high activation reps', () => {
+    const left = { type: 'restpause', w: 60, r: 12, done: true, clusters: [{ r: 4, restSec: 15 }] }
+    const right = { ...left, w: 90, done: false }
+    const sets = [{ sides: { L: left, R: right } }]
+    expect(bestSetOf({ id: 'x', sets })).toEqual({ w: 60, r: 8, est: 76 })
+    expect(bestSetOf({ id: 'x', sets: [{ ...left, r: 17 }] })).toBeNull()
   })
 })
 

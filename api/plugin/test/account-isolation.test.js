@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { boundPort } from '../../test/helpers.mjs';
+import { mergePluginState, pluginSidecarFile, readPluginSidecar } from '../sidecar.js';
 
 const origin='https://gym.test', prefix='/api/plugin', resource=origin+prefix+'/mcp';
 const client='https://chatgpt.com/oauth/client.json', redirect='https://chatgpt.com/connector_platform_oauth_redirect';
@@ -154,6 +155,7 @@ test('real API: two OAuth users cannot read, write, save drafts or revoke connec
     denied(await rpc(save,saveArgs,tokens.alice.access_token));
   }
   assert.notEqual(disk('bob'),bobBefore);
+  assert.equal(fs.existsSync(pluginSidecarFile(dir,'alice')),false);
   const version=ok(await rpc('get_plan_versions',{},tokens.bob.access_token)).versions.at(0);
   assert.ok(version);
   denied(await rpc('preview_plan_edit',{restore_version_id:version.id},tokens.alice.access_token));
@@ -188,5 +190,7 @@ test('real API: two OAuth users cannot read, write, save drafts or revoke connec
   assert.equal((await req('/api/logout/all',{method:'POST',headers:{cookie:cookie('bob'),origin}})).status,200);
   assert.equal((await rpc('get_current_plan',{},bobRefreshed.access_token)).status,401);
   assert.equal((await post(prefix+'/oauth/token',{grant_type:'refresh_token',client_id:client,refresh_token:bobRefreshed.refresh_token,resource})).status,400);
-  assert.equal(disk('alice'),aliceBefore);
+  const aliceProfile=JSON.parse(disk('alice'));
+  const { _pluginSidecar, ...aliceMigrated }=mergePluginState(aliceProfile,readPluginSidecar(dir,'alice',aliceProfile));
+  assert.deepEqual(aliceMigrated,JSON.parse(aliceBefore));
 });

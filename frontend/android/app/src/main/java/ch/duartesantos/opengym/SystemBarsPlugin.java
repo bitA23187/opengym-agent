@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Build;
 import android.view.Window;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -18,8 +19,13 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * follow with dark icons on light and light icons on dark. Before Android 15 the bars keep their
  * own background and there is nothing to change.
  *
+ * setStatusBar takes the status bar away and brings it back: the Home screen has the whole display
+ * while it rests at its top (lib/use-immersive-top.js). A swipe down from the edge still shows it
+ * for a moment.
+ *
  * Usage from JS:
  *   registerPlugin('SystemBars').setStyle({ light: true })
+ *   registerPlugin('SystemBars').setStatusBar({ visible: false })
  */
 @CapacitorPlugin(name = "SystemBars")
 public class SystemBarsPlugin extends Plugin {
@@ -37,6 +43,24 @@ public class SystemBarsPlugin extends Plugin {
             WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
             bars.setAppearanceLightStatusBars(light);
             bars.setAppearanceLightNavigationBars(light);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void setStatusBar(PluginCall call) {
+        final boolean visible = !Boolean.FALSE.equals(call.getBoolean("visible", true));
+        final Activity activity = getActivity();
+        if (Build.VERSION.SDK_INT < 35 || activity == null) {
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            Window window = activity.getWindow();
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (visible) bars.show(WindowInsetsCompat.Type.statusBars());
+            else bars.hide(WindowInsetsCompat.Type.statusBars());
             call.resolve();
         });
     }

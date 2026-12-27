@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
-import { workoutDetailSheet } from './sheets.jsx'
+import { dayWorkoutsSheet, workoutDetailSheet } from './sheets.jsx'
 import { EXDB } from './lib/exercises-data.js'
 
 const lifts = EXDB.filter(e => e.bp !== 'cardio' && e.eq === 'barbell').slice(0, 3).map(e => e.id)
@@ -23,7 +23,12 @@ function mountTopSheet() {
   act(() => root.render(sheet.render(() => useUI.getState().closeSheet(sheet.id))))
   return host
 }
-const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === text)
+// The actions of a saved workout are in the ⋯ menu of its sheet.
+const action = (host, label) => {
+  act(() => { host.querySelector('button[aria-label="Workout options"]').click() })
+  const menu = mountTopSheet()
+  return [...menu.querySelectorAll('.menu-item')].find(item => item.querySelector('.tt').textContent === label)
+}
 
 const workout = (entries, extra = {}) => ({
   id: 'w1', d: '2026-09-15', start: Date.UTC(2026, 8, 15, 17), end: Date.UTC(2026, 8, 15, 18), name: 'Push',
@@ -78,6 +83,20 @@ describe('workout detail', () => {
     expect(host.querySelectorAll('.wd-ss .wd-ex')).toHaveLength(2)
   })
 
+  it('a day opens its only workout, or a list to choose from', () => {
+    const push = workout([]), pull = { ...workout([]), id: 'w2', name: 'Pull' }
+    dayWorkoutsSheet('2026-09-15', [push])
+    expect(mountTopSheet().querySelector('.wd-head h3').textContent).toBe('Push')
+
+    useUI.setState({ sheets: [] })
+    dayWorkoutsSheet('2026-09-15', [push, pull])
+    const list = mountTopSheet()
+    expect(list.querySelector('.wd-head')).toBeNull()
+    act(() => { [...list.querySelectorAll('.item')].find(row => row.textContent.includes('Pull')).click() })
+    expect(useUI.getState().sheets).toHaveLength(1)
+    expect(mountTopSheet().querySelector('.wd-head h3').textContent).toBe('Pull')
+  })
+
   it('shows an unpaired exercise without a superset label', () => {
     workoutDetailSheet(workout([
       { id: lifts[0], sg: 'sg1', target: { mode: 'reps' }, sets: [done(40, 10)] },
@@ -111,7 +130,8 @@ describe('workout detail', () => {
       Object.getOwnPropertyDescriptor(note.constructor.prototype, 'value').set.call(note, 'Good day')
       note.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await act(async () => { button(host, 'Copy as text').click() })
+    const item = action(host, 'Copy as text')
+    await act(async () => { item.click() })
     expect(writeText).toHaveBeenCalledTimes(1)
     const text = writeText.mock.calls[0][0]
     expect(text.split('\n')[0]).toMatch(/^Push · /)
@@ -136,7 +156,8 @@ describe('workout detail', () => {
     const host = mountTopSheet()
     expect(host.querySelector('.wd-ss')).toBeNull()
     expect(host.querySelectorAll('.wd-ex')).toHaveLength(3)
-    await act(async () => { button(host, 'Copy as text').click() })
+    const item = action(host, 'Copy as text')
+    await act(async () => { item.click() })
     expect(writeText.mock.calls[0][0]).not.toContain('Superset')
   })
 
@@ -145,7 +166,8 @@ describe('workout detail', () => {
     document.execCommand = () => false
     workoutDetailSheet(workout([{ id: lifts[0], target: { mode: 'reps' }, sets: [done(60, 5)] }]))
     const host = mountTopSheet()
-    await act(async () => { button(host, 'Copy as text').click() })
+    const item = action(host, 'Copy as text')
+    await act(async () => { item.click() })
     expect(toast).toHaveBeenCalledWith('Could not copy')
     delete document.execCommand
   })
@@ -163,7 +185,8 @@ describe('export as .fit', () => {
     useStore.setState(s => ({ S: { ...s.S, workouts: [w] } }))
     workoutDetailSheet(w)
     const host = mountTopSheet()
-    await act(async () => { button(host, 'Export as .fit file').click() })
+    const item = action(host, 'Export as .fit file')
+    await act(async () => { item.click() })
     expect(clicked).toHaveLength(1)
     expect(clicked[0]).toMatch(/^opengym-2026-09-15-\d{4}\.fit$/)
     const bytes = new Uint8Array(await blobs[0].arrayBuffer())
@@ -175,7 +198,8 @@ describe('export as .fit', () => {
   it('says so when the workout cannot be written', async () => {
     workoutDetailSheet({ id: 'x', name: 'Nowhen', entries: [], prs: [] })
     const host = mountTopSheet()
-    await act(async () => { button(host, 'Export as .fit file').click() })
+    const item = action(host, 'Export as .fit file')
+    await act(async () => { item.click() })
     expect(toast).toHaveBeenCalledWith('Could not create the file')
   })
 })

@@ -1,7 +1,8 @@
 import { EXDB, EXALIAS } from './exercises-data.js'
 import MUSCLE_MAP from './exercise-muscle-map.json' with { type: 'json' }
 import V13_IDS from './catalogue-v13-ids.json' with { type: 'json' }
-import { t, getVersion, exerciseNameSearchText } from './i18n-core.js'
+import { t, getVersion, exerciseNameSearchText, bindOwnExercise } from './i18n-core.js'
+import { exerciseAliases, aliasSnapshot } from './exercise-aliases.js'
 
 export { EXDB }
 
@@ -28,6 +29,8 @@ const SECONDARY_ADDITIONS = {
   '0293': ['rear deltoids'], // dumbbell bent over row
   '0499': ['rear deltoids'], // inverted row
   '0861': ['rear deltoids'], // cable seated row
+  '4133': ['lower back'], // kettlebell suitcase deadlift (#693)
+  '10189': ['lower back'], // weighted plate deadlift rear lunge with overhead press (#693)
 }
 
 // Secondary muscles for an exercise, with the small conservative additions applied as an
@@ -82,6 +85,7 @@ export function byCategory(list, cat) {
 // merged into the id index here so every EXIDX[id] lookup keeps working unchanged.
 let customIds = new Set()
 const BUILTIN = new Set(CATALOGUE)
+export const isBuiltinEx = ex => BUILTIN.has(ex)
 export function registerCustom(list) {
   customIds.forEach(id => {
     delete EXIDX[id]
@@ -99,6 +103,8 @@ export function registerCustom(list) {
 // broken thumbnail. A built-in catalogue entry is never custom, even if a custom one shadows its id.
 export const isCustomEx = ex => !!ex && typeof ex === 'object' && !BUILTIN.has(ex) &&
   (ex.custom === true || customIds.has(ex.id))
+// The name of your own exercise is shown as typed (lib/i18n-core.js exerciseNameClass).
+bindOwnExercise(isCustomEx)
 
 // The stored list with the flag put back on every entry that lost it — the same array when
 // nothing is missing, so a copy that is already right is never rewritten. The entry keeps its own
@@ -200,8 +206,14 @@ export const gifSrc = (ex, figure) => GIF_BASE + clipFile(drawing(ex, figure) ? 
 // The catalogue's animations are short MP4 loops; a fork's or an older build's may still be GIFs.
 export const isVideoSrc = src => /\.(mp4|webm)(\?|$)/i.test(src || '')
 
+export const exerciseOf = idOrEx => (typeof idOrEx === 'string' ? EXIDX[idOrEx] : idOrEx)
 // Cardio exercises log time + speed instead of weight × reps.
-export const isCardio = idOrEx => (typeof idOrEx === 'string' ? EXIDX[idOrEx] : idOrEx)?.bp === 'cardio'
+export const isCardio = idOrEx => exerciseOf(idOrEx)?.bp === 'cardio'
+// Static holds (planks, wall sits, levers, hangs): the catalogue marks the exercises that are only
+// ever held ("hold": true), so a freshly added one starts as a timed hold rather than as reps.
+export const isHold = idOrEx => !!(typeof idOrEx === 'string' ? EXIDX[idOrEx] : idOrEx)?.hd
+// Carries, sleds and sprints a plan measures in metres (catalogue "track": "distance", #1011).
+export const isDistanceEx = idOrEx => !!(typeof idOrEx === 'string' ? EXIDX[idOrEx] : idOrEx)?.ds
 
 // Exercises the dataset already knows carry no external load (issue #32) — a quarter of the
 // catalogue. This seeds the `bw` flag on a fresh config so a push-up never asks for a weight
@@ -307,9 +319,10 @@ const VOCAB = new Set()
 function corpusOf(e) {
   const v = getVersion()
   const hit = corpusCache.get(e)
-  if (hit && hit.v === v) return hit
+  const av = aliasSnapshot()
+  if (hit && hit.v === v && hit.av === av) return hit
   const sm = Array.isArray(e?.sm) ? e.sm : []
-  const name = normalizeStr([exerciseNameSearchText(e), ...(e?.aliases || [])].join(' '))
+  const name = normalizeStr([exerciseNameSearchText(e), ...exerciseAliases(e)].join(' '))
   const s = normalizeStr([
     name,
     e?.tg || '', t(e?.tg || ''),
@@ -323,7 +336,7 @@ function corpusOf(e) {
   // a body part and an equipment word would start matching as one.
   // The joined form only counts from the start of a name word, or "thigh" would find "sumo
   // deadlift high pull" through "deadlifthighpull".
-  const entry = { v, s, name, ...joinedOf(name), nameWords: name.split(/[\s\-‐-―()/,]+/).filter(Boolean) }
+  const entry = { v, av, s, name, ...joinedOf(name), nameWords: name.split(/[\s\-‐-―()/,]+/).filter(Boolean) }
   for (const w of entry.nameWords) VOCAB.add(w)
   corpusCache.set(e, entry)
   return entry
@@ -538,7 +551,29 @@ const CAT_PRIOR = { strength: 3, calisthenics: 3, olympic: 2, plyometrics: 1, is
 // The one version every gym has, where the catalogue's name hides it: "leg press" means the 45°
 // sled, not the Smith machine or a one-leg variant (Discord, 2026-10-09).
 const EVERYDAY = { '0739': 6 }
+// A bare word that means one exercise in every gym, though no catalogue name is just that word:
+// "plank" is the front plank, not the jack plank (Discord, 2026-11-04). It counts as typing the
+// whole name, so the everyday one leads and the variations follow.
+const MEANT = { plank: '0463', crunch: '0274', row: '0027' }
+const meantScore = (e, typedForms) => (typedForms.some(q => MEANT[q] === e.id) ? 50 : 0)
 const priorOf = e => (CLASSIC.has(e.id) ? 3 : 0) + (EQ_PRIOR[e.eq] || 0) + (CAT_PRIOR[e.cat] || 0) + (EVERYDAY[e.id] || 0)
+
+// The lifts most people mean when they search a muscle ("chest", "back", "Beine"): the staples of
+// a commercial gym, so a muscle search opens on the bench press and the pulldown instead of the
+// alphabetically first stretches.
+const STAPLES = new Set([
+  '0025', '0047', '0289', '0314', '0251', '0155', '0308', '0662', '0596', '0576',          // chest
+  '0652', '1326', '0198', '0027', '0861', '0032', '0292', '0293', '0606',                 // back
+  '0043', '3593', '0739', '0585', '0586', '0599', '0085', '0336', '1060', '0605', '1372', // legs, glutes, calves
+  '1162', '0405', '0334', '0178',                                                         // shoulders
+  '0031', '0294', '0313', '2249', '0060', '0061',                                         // arms
+  '0274', '0463', '0472', '0175',                                                         // core
+])
+const STRETCHY = new Set(['stretching', 'mobility', 'rehab', 'yoga', 'pilates'])
+export const everydayScore = e => (e ? (STAPLES.has(e.id) ? 6 : 0) + priorOf(e) : 0)
+export const isClassicEx = e => !!e && CLASSIC.has(e.id)
+// Body part and target muscle words of an exercise, in English and in the reader's language.
+const bodyWordsOf = e => new Set(normalizeStr([e?.bp || '', t(e?.bp || ''), e?.tg || '', t(e?.tg || '')].join(' ')).split(' ').filter(Boolean))
 
 // A name that is the query itself wins outright: as typed or in the singular 50, with the typos
 // the search allows for its length 40 ("sqat" is the exercise called "squat", not "dumbbell squat").
@@ -555,12 +590,27 @@ function rankByRelevance(found, tokens) {
   // The query as typed, and with each word in its singular: "pull ups" is the name "pull-up".
   const typedForms = [...new Set([tokens, tokens.map(tok => formsOf(tok).find(f => f !== tok && !f.includes(' ')) || tok)]
     .map(list => list.join(' ').replace(/[-‐-―]/g, ' ')))]
+  // Pure muscle/body-part query ("chest", "back", "biceps", "shoulders", "Beine"): lead with
+  // everyday gym staples that actually train that muscle, pushing stretches down.
+  const allBodyWords = new Set()
+  for (const e of found) for (const w of bodyWordsOf(e)) allBodyWords.add(w)
+  const bodyTok = tok => formsOf(tok).some(f => allBodyWords.has(f))
+  const bodyMode = tokens.length > 0 && tokens.every(bodyTok)
+  const wantsStretch = tokens.some(tok => /^(stretch|mobil|yoga|dehn|étir|estir|allung)/.test(tok))
   const scored = found.map((e, i) => {
     const entry = corpusOf(e)
+    if (bodyMode) {
+      const bw = bodyWordsOf(e)
+      const trains = tokens.every(tok => formsOf(tok).some(f => bw.has(f)))
+      const named = Math.min(60, tokens.reduce((sum, tok) => sum + tokenScore(entry, tok, ctx), 0))
+      const score = (trains ? 70 : named) + (STAPLES.has(e.id) ? 30 : 0) + priorOf(e)
+        + (STRETCHY.has(e.cat) && !wantsStretch ? -25 : 0)
+      return { e, i, score, len: entry.nameWords.length }
+    }
     // The name exactly as typed wins outright ("burpee" before "dumbbell burpee"), and every
     // word the name has beyond the query costs a little, more than the equipment preference.
     const plain = entry.name.split(' (')[0].replace(/[-‐-―]/g, ' ')
-    const whole = wholeNameScore(plain, typedForms)
+    const whole = Math.max(wholeNameScore(plain, typedForms), meantScore(e, typedForms))
     const extra = Math.max(0, entry.nameWords.length - tokens.length) * 3
     return { e, i, score: tokens.reduce((sum, tok) => sum + tokenScore(entry, tok, ctx), 0) + priorOf(e) + whole - extra, len: entry.nameWords.length }
   })

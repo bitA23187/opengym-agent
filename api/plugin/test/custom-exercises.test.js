@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createCustomExercises,exerciseUsage} from '../custom-exercises.js';
+import {createCustomExercises,appendCustomExerciseUpdate,exerciseUsage} from '../custom-exercises.js';
 import {appendTrainingUpdate,createTraining} from '../training.js';
 import {createPlans} from '../plans.js';
 import {createReads} from '../reads.js';
@@ -12,11 +12,11 @@ const seed=()=>({unit:'kg',customEx:[],routines:[],workouts:[],_rev:1,_wid:'init
 const create={operation:'create',fields:{name:'室内难度攀岩',body_part:'back',equipment:'climbing wall',aliases:['难度攀岩','Indoor lead climbing'],description:'线路难度和尝试情况记在备注'}};
 function harness(initial=seed()) {
   let s=structuredClone(initial);
-  const read=()=>structuredClone(s),append=(u,d)=>s=appendTrainingUpdate(s,d);
-  const exercises=createCustomExercises({read,append});
+  const read=()=>structuredClone(s);
+  const exercises=createCustomExercises({read,append:(u,d)=>s=appendCustomExerciseUpdate(s,d)});
   const save=p=>exercises.save(user,grant,p.draft_id,true,p.confirmation_summary);
   const change=input=>{const p=exercises.preview(user,grant,input);save(p);return p;};
-  return {read,exercises,save,change,set:v=>s=v,training:createTraining({read,append}),plans:createPlans({read}),reads:createReads({read})};
+  return {read,exercises,save,change,set:v=>s=v,training:createTraining({read,append:(u,d)=>s=appendTrainingUpdate(s,d)}),plans:createPlans({read}),reads:createReads({read})};
 }
 test('create → search by name/alias → timed workout uses a stable account-owned ID without touching other data',()=>{
   const h=harness(),before=h.read(),p=h.exercises.preview(user,grant,create);

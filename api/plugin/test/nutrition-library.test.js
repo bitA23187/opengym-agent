@@ -1,11 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createNutrition} from '../nutrition.js';
-import {appendTrainingUpdate} from '../training.js';
+import {createNutrition,appendNutritionUpdate} from '../nutrition.js';
 const user={id:'alice'},grant='g',timezone='Asia/Taipei';
 const label={name:'半熟芝士',brand:'Example',basis:{quantity:100,unit:'g'},nutrients:{calories:309,protein:8.1,carbs:20.7,fat:21.7},source:'Label',source_reference:'1293 kJ per 100 g'};
 const entry=items=>({date:'2026-10-23',meal:'Snack',source:'Label',eaten_at:'2026-10-24T00:30:00+08:00',items});
-function setup(){let state={_rev:1,_wid:'a',workouts:[],routines:[]};return {get state(){return state},service:createNutrition({read:()=>state,append:(u,d)=>state=appendTrainingUpdate(state,d),autoSaveUsers:['alice']})}}
+function setup(){let state={_rev:1,_wid:'a',workouts:[],routines:[]};return {get state(){return state},service:createNutrition({read:()=>state,append:(u,d)=>state=appendNutritionUpdate(state,d),autoSaveUsers:['alice']})}}
 function save(h,p){return h.service.save(user,grant,p.draft_id,true,p.confirmation_summary)}
 test('new label and cross-midnight intake save together with immutable snapshots and retry safety',()=>{
  const h=setup(),p=h.service.preview(user,grant,{timezone,foods:[{operation:'upsert',id:'cheese',food:label}],entries:[entry([{item_id:'cheese-portion',food_id:'cheese',quantity:35.4,unit:'g'}])]});
@@ -24,6 +23,24 @@ test('reuse and temporary estimates are counted without creating generic foods o
  assert.equal(p.food_library_summary.reused_foods,1);assert.equal(p.food_library_summary.temporary_estimate_items,1);save(h,p);
  assert.equal(Object.keys(h.state.foods).length,1);for(const [id,m] of Object.entries(old))assert.deepEqual(h.state.nutritionEntries[id],m);
  assert.equal(Object.values(h.state.nutritionEntries).find(m=>m.meal==='Dinner').protein,null);
+});
+
+test('label total sugars save directly in added_sugar without adding carbs or calories', () => {
+ const h = setup();
+ const food = { ...label, source_reference: 'Total Sugars 10 g per 100 g', nutrients: { ...label.nutrients, added_sugar: 10 } };
+ const preview = h.service.preview(user, grant, {
+  timezone,
+  foods: [{ operation: 'upsert', id: 'cheese', food }],
+  entries: [entry([{ item_id: 'cheese', food_id: 'cheese', quantity: 50, unit: 'g' }])],
+ });
+ assert.equal(preview.authorization.requires_user_confirmation, false);
+ assert.deepEqual(preview.review_questions, []);
+ const saved = save(h, preview);
+ assert.equal(h.state.foods.cheese.nutrients.added_sugar, 10);
+ const { totals } = saved.days[0];
+ assert.deepEqual(totals.added_sugar, { value: 5, known: true });
+ assert.equal(totals.carbs.value, 10.4);
+ assert.equal(totals.calories.value, 154.5);
 });
 test('duplicate identity and equivalent label basis are rejected, including archived foods and same-batch duplicates',()=>{
  const h=setup();save(h,h.service.preview(user,grant,{timezone,foods:[{operation:'upsert',id:'cheese',food:{...label,name:' Ｃheese ',archived:true}}]}));

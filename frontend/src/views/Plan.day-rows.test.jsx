@@ -70,11 +70,10 @@ describe('Plan — the weekday rows', () => {
     expect(dayAssignSheet).toHaveBeenCalledWith(1)
   })
 
-  it('an empty day is a rest day that asks to be planned, and opens the same picker', () => {
+  it('an empty day is a rest day and opens the same picker', () => {
     mount()
     const tuesday = day('Tuesday')
-    expect(tuesday.textContent).toContain('Rest day')
-    expect(tuesday.textContent).toContain('Tap to plan something')
+    expect(tuesday.querySelector('.tt').textContent).toBe('Rest day')
     act(() => tuesday.click())
     expect(dayAssignSheet).toHaveBeenCalledWith(2)
   })
@@ -83,6 +82,23 @@ describe('Plan — the weekday rows', () => {
     mount()
     act(() => { day('Friday').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     expect(dayAssignSheet).toHaveBeenCalledWith(5)
+  })
+})
+
+describe('Plan — choose a different workout', () => {
+  const door = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Choose a different workout')
+
+  it('opens the chooser when the bottom Start button would start today’s plan', () => {
+    mocks.S.week = { [new Date().getDay()]: ['r1'] }
+    mocks.S.routines[0].ex = [{ id: '0025' }]
+    mount()
+    act(() => door().click())
+    expect(mocks.nav).toHaveBeenCalledWith('/workout')
+  })
+
+  it('defers to the bottom Start button when there is no trainable routine today', () => {
+    mount()
+    expect(door()).toBeUndefined()
   })
 })
 

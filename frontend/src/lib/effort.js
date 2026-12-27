@@ -8,7 +8,7 @@
 // floor of 6 is only a convention about which sets are worth rating. RPE 8 == RIR 2.
 import { EFFORT, effortOf, workoutAt } from './history.js'
 import { weekKey, weekStartOf, startOfWeek } from './format.js'
-import { isWarmupRow, isFailureSet } from './workout-model.js'
+import { isWarmupRow, isFailureSet, modeForSet } from './workout-model.js'
 import { isAssisted } from './exercises.js'
 
 // At or below this a set is close enough to failure to be the kind that drives adaptation.
@@ -50,7 +50,8 @@ export const scaleName = kind => EFFORT[kind].hd
 function eachDoneSet(S, fn) {
   ;(S.workouts || []).forEach(w =>
     (w.entries || []).forEach(e =>
-      (e.sets || []).forEach(s => { if (s.done && !isWarmupRow(s)) fn(s, w, e) })))
+      // Cardio takes no rating, so it is not a set that "went unrated" either.
+      (e.sets || []).forEach(s => { if (s.done && !isWarmupRow(s) && modeForSet(s, e.target) !== 'cardio') fn(s, w, e) })))
 }
 
 // A window in days, counted back from now. 0 = everything, which is also what an empty
@@ -98,6 +99,18 @@ export function effortSummary(S, days, resolve = rirOf) {
     avg: covered >= MIN_RATED ? sum / covered : null,
     hardPct: covered >= MIN_RATED ? hard / covered : null
   }
+}
+
+export const RATED_SHARE = 0.25
+export function readsRatingsOnly(S, days) {
+  let done = 0, scored = 0
+  eachDoneSet(S, (s, w) => {
+    if (!inWindow(w, days)) return
+    done++
+    const sides = s.sides && typeof s.sides === 'object' ? [s.sides.L, s.sides.R] : []
+    if ([s, ...sides].some(x => x && (x.rir != null || x.rpe != null))) scored++
+  })
+  return scored >= MIN_RATED && scored >= done * RATED_SHARE
 }
 
 /** Does this profile hold any rated set at all? Decides whether the effort UI exists. */

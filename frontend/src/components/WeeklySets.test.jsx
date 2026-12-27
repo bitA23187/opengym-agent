@@ -30,7 +30,7 @@ describe('weekly sets per muscle', () => {
   it('the card shows each main muscle against its range, said in words', () => {
     const host = render(<WeeklySetsCard S={useStore.getState().S} />)
     const rows = [...host.querySelectorAll('.wsets-row')]
-    expect(rows).toHaveLength(10)
+    expect(rows).toHaveLength(13)
     expect(rows[0].querySelector('.wsets-num').textContent).toBe('12 / 10–20')
     expect(rows[0].getAttribute('aria-label')).toBe('Chest: 12 sets this week, range 10 to 20, in range')
     expect(host.textContent).toContain('room for more')

@@ -1,4 +1,9 @@
-# openGym MCP server
+# Archived openGym stdio bridge
+
+This fork uses the [OAuth HTTP plugin](../docs/PRIVATE_PLUGIN.md) for ChatGPT and all new MCP
+features. The nine read-only tools below are frozen. We keep this directory in place for
+existing local clients, [Nix packaging](../contrib/nix/mcp.nix), upstream updates and
+compatibility tests. The private deployment runs only the HTTP plugin.
 
 A [Model Context Protocol](https://modelcontextprotocol.io) bridge that lets an external LLM
 application (Claude Desktop, Cursor, Cline, Continue, etc.) read your openGym profile —
@@ -11,7 +16,7 @@ session secrets — it can only read the same `state-<uid>.json` files the openG
 writes.
 
 The numbers it answers with are computed by the **same pure functions the React UI uses**
-(`frontend/src/lib/*.js`) — `estimate1RM`, `loadOfWorkouts`, `effectiveRoutine`, etc. — so a
+(`frontend/src/lib/*.js`) — `estimate1RM`, `loadOfWorkouts`, `effectiveRoutineIds`, etc. — so a
 "what's my bench 1RM?" answer matches the Stats screen exactly.
 
 > Phase 1 of a multi-phase plan. Read-only today; long-lived token auth + write tools are
@@ -121,24 +126,14 @@ dependencies landed in `frontend/`, no public exports changed.
 cd mcp && npm test
 ```
 
-58 cases seeding state from `frontend/src/lib/demoSeed.js` (the same deterministic fixture
-the public demo runs on). Pins JSON shape and the user-facing edge cases: rest-day override,
-missing routine, zero-workout history, no synced state, superset links, three 1RM formulas.
-"Today" is pinned via `vi.useFakeTimers({ now: ..., toFake: ['Date'] })` so date-dependent
-tools see consistent values regardless of when the suite runs. The pure lib functions have
-their own 92 tests in `frontend/src/lib/*.test.js`.
+The tests use the shared demo data and pin the local clock to noon. They cover the
+read-only tools, including multiple routines on one day, explicit rest and free training
+without a schedule. To check both time zones, run from the repository root.
 
-## Roadmap
-
-- **Done (Phase 1):** read-only stdio, 8 tools, direct `./data` access.
-- **Done (Phase 1.5):** `preview_session` — the policy's next prescription, the opening set
-  rows it produces, and which of plan / confirmed weight / history each number came from.
-- **Phase 2:** read+write over stdio. Requires a long-lived token auth path minted from the
-  admin dashboard (new `./data/tokens.json`) and a write-lock against the web UI's read-modify-
-  write of `state-<uid>.json`. Tools: `log_workout`, `add_bodyweight`, `edit_routine`,
-  `assign_weekday`, `override_day`.
-- **Phase 3:** Streamable HTTP transport, opt-in 4th container in `docker-compose.yml`. Same
-  tool implementations, second transport — the MCP SDK supports both behind one tool registration.
+```sh
+TZ=UTC npm test --prefix mcp
+TZ=Asia/Taipei npm test --prefix mcp
+```
 
 ## License
 

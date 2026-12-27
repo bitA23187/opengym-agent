@@ -1,5 +1,5 @@
 import { isAssisted } from './exercises.js'
-import { isSideSet } from './workout-model.js'
+import { clustersOf, isSideSet } from './workout-model.js'
 import { entriesForExercise, metricRowsForEntry, workoutAt } from './history.js'
 import { currentDbLoad, entryDbLoad, workoutAs } from './dumbbells.js'
 // Estimated one-rep max (issue #18, extended issue #155).
@@ -133,6 +133,29 @@ export function estimate1RM(w, r, formula = DEFAULT_FORMULA, rir = null) {
   return Math.round(est * 10) / 10
 }
 
+export function oneRmRepsOf(set) {
+  const total = Number(set?.r)
+  if (!Number.isFinite(total) || total <= 0) return 0
+  const clusters = clustersOf(set)
+  if (!clusters.length) return total
+  let sum = 0, max = 0
+  for (const burst of clusters) {
+    const reps = Number(burst?.r)
+    if (!Number.isFinite(reps) || reps <= 0) continue
+    sum += reps
+    max = Math.max(max, reps)
+  }
+  const biggest = Math.min(total, max) || total
+  if (set.cluster === true) return biggest
+  // Live rows put only the later bursts in clusters. Planned rows and plugin logs can include
+  // the entire set there, with the plugin marking the initial burst as having no rest before it.
+  const initial = Number(clusters[0]?.r)
+  if (clusters[0]?.restSec === 0 && Number.isFinite(initial) && initial > 0) return Math.min(total, initial)
+  const activation = total - sum
+  if (activation > 0) return activation
+  return biggest
+}
+
 // Best estimate out of one workout entry's completed sets.
 // `topW` is ignored on purpose: it records the working weight a user confirmed after the
 // exercise, with no rep count attached, so it cannot produce an estimate.
@@ -147,8 +170,9 @@ export function bestSetOf(entry, formula = DEFAULT_FORMULA) {
       ? [s.sides.L, s.sides.R].filter(side => side?.done === true)
       : [s]
     sets.forEach(set => {
-      const est = estimate1RM(set.w, set.r, formula, set.rir ?? null)
-      if (est !== null && (!best || est > best.est)) best = { est, w: Number(set.w), r: Math.round(Number(set.r)) }
+      const reps = oneRmRepsOf(set)
+      const est = estimate1RM(set.w, reps, formula, set.rir ?? null)
+      if (est !== null && (!best || est > best.est)) best = { est, w: Number(set.w), r: Math.round(reps) }
     })
   })
   return best
@@ -172,7 +196,7 @@ export function e1rmSeries(S, exId, formula = formulaOf(S), as = currentDbLoad(S
   const pts = []
   ;(S.workouts || []).forEach(w => {
     const best = bestSetOfEntries(entriesForExercise(workoutAs(w, exId, as), exId), formula)
-    if (best) pts.push({ t: workoutAt(w), d: w.d, y: best.est, w: best.w, r: best.r })
+    if (best) pts.push({ t: workoutAt(w), d: w.d, y: best.est, w: best.w, r: best.r, ...(Number(w.bw) > 0 ? { bw: Number(w.bw) } : {}) })
   })
   return pts
 }

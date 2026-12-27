@@ -52,7 +52,7 @@ it('shows only eligible server count and explains ambiguous same-day workouts', 
   api.mockImplementation(async p => p.endsWith('connection') ? { connected: true } : { pending: 3, skippedAmbiguous: 2 })
   await mount()
   expect(sync().disabled).toBe(false)
-  expect(host.textContent).toContain('3 workouts missing')
+  expect(host.textContent).toContain('3 dates to check')
   expect(host.textContent).toContain('2 same-day workouts')
   expect(host.querySelector('a')).toBeNull()
   expect(host.textContent).not.toContain('Keep your iPhone unlocked')
@@ -87,7 +87,7 @@ it('does not display an old account’s delayed pending response after switching
   api.mockImplementation(async p => p.endsWith('connection') ? { connected: true } : { pending: 1 })
   await act(async () => useStore.setState({ user: { id: 'bob' } }))
   await act(async () => old({ pending: 999 }))
-  expect(host.textContent).toContain('1 workouts missing')
+  expect(host.textContent).toContain('1 dates to check')
   expect(host.textContent).not.toContain('999')
 })
 

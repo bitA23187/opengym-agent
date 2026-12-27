@@ -37,14 +37,10 @@ function SetsRow({ r }) {
 /** Stats: every main muscle's working sets this week against its range. */
 export function WeeklySetsCard({ S }) {
   const rows = weeklyMuscleSets(S, todayISO())
-  const inRange = rows.filter(r => r.status === 'in').length
   return <div className="card wsets-card" data-weekly-sets>
     <div className="row between" style={{ marginBottom: 2 }}>
       <h2 style={{ margin: 0 }}>{t('Sets per muscle this week')}</h2>
       <Button size="sm" icon="slider" onClick={muscleTargetsSheet}>{t('Ranges')}</Button>
-    </div>
-    <div className="small muted" style={{ marginBottom: 10 }}>
-      {t('In range: {0} of {1} main muscles. A supporting muscle counts as a bit under half a set.', inRange, rows.length)}
     </div>
     {rows.map(r => <SetsRow key={r.slug} r={r} />)}
   </div>
@@ -56,7 +52,7 @@ export function WeeklySetsHomeLine({ S, onOpen }) {
   const rows = weeklyMuscleSets(S, today)
   if (!rows.some(r => r.sets > 0)) return null
   const room = mostRoom(rows)
-  return <button type="button" className="wsets-home small" onClick={onOpen} onKeyDown={ev => ev.stopPropagation()}>
+  return <button type="button" className="card wsets-home" onClick={onOpen}>
     <Icon name="figureStrength" />
     <span>{room
       ? t('Most room this week: {0}, {1} of {2}–{3} sets', t(room.name), fmtNum(room.sets), room.lo, room.hi)

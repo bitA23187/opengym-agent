@@ -620,6 +620,12 @@ coach week or rotation only counts the second day off in a row, and after 3 miss
 it goes quiet until the next workout is logged. Like the reminder it needs the push subscription
 and the reminder switched on; the text is localized from the user's app language.
 
+An instance that runs the private plugin (`PLUGIN_ENABLED=1`, [PRIVATE_PLUGIN.md](PRIVATE_PLUGIN.md))
+also offers a **weekly summary**: one push between 9:00 and 12:00 on the first day of the user's
+week, with last week's average calories and protein, the muscle groups trained, and the usual ones
+that were not. It is off by default, does not depend on the workout-day reminder, and is not sent
+for a week with nothing logged.
+
 Where it works: any desktop browser, Android Chrome, and on iOS only the app **added to the Home
 Screen** (Safari in a tab has no Web Push). The Android APK's day reminder is a local
 notification. Its rest timer is a local alarm: the notification shade shows the time left as a

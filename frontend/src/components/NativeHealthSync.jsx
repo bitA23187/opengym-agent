@@ -63,7 +63,6 @@ function SyncPanel({ owner, onSynced }) {
     <div className="row between health-heading"><strong>{t('Apple Health sync')}</strong>
       <span className="native-health-state" role="status">{syncing ? t('Syncing…') : status?.enabled ? t('Automatic sync on') : t('Automatic sync off')}</span>
     </div>
-    <p className="small muted health-sync-method">{t('Sync natively with Apple Health')}</p>
     <div className="health-sync-options">
       <div className="health-sync-option">
         <div className="health-sync-label"><Icon name="heart" /><strong>{t('Workout heart rate')}</strong></div>
@@ -85,9 +84,7 @@ function SyncPanel({ owner, onSynced }) {
       <button className="health-detail-link" onClick={() => nav('/daily-health', { state: { from: '/home' } })}>{t('View sleep and recovery')} <Icon name="chevronRight" /></button>
       <HealthInfo title={t('Apple Health sync')}>
         <p>{t('Uses your signed-in account. No extra upload credential or shortcut is needed. Allow Apple Health access once to sync sleep, resting heart rate, HRV and workout heart rate.')}</p>
-        <p>{t('At home, let Apple Watch sync to iPhone, then open OpenGym. Sleep, resting heart rate, HRV and missing workout heart rate upload automatically. Background timing is managed by iOS.')}</p>
         {status?.enabled && <p>{t('Last check: {0} sleep changes, {1} resting heart rate changes, {2} HRV changes; {3} workouts uploaded, {4} skipped.', status.received?.sleep || 0, status.received?.restingHeartRate || 0, status.received?.hrv || 0, status.storedWorkouts || 0, status.skippedWorkouts || 0)}</p>}
-        <p>{t('Zero changes can mean no new data or missing read permission. It does not confirm that Apple Watch has finished syncing. Skipped workouts are checked again next time.')}</p>
         {status?.backgroundWarning && <p>{t(status.backgroundWarning)}</p>}
         {status?.enabled && <Button variant="ghost" disabled={busy} onClick={() => run(disableHealthKit)}>{t('Stop automatic sync')}</Button>}
       </HealthInfo>

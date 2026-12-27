@@ -18,10 +18,10 @@ const volumeOf = w => {
 }
 
 // GitHub-style activity heatmap, shaded by the selected time or volume metric per day.
-export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChange }) {
+export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChange, compact = false, weeks }) {
   const wrapRef = useRef(null)
   const [localMetric, setLocalMetric] = useState(() => normalizeMetric(selectedMetric ?? S?.heatmapMetric))
-  useEffect(() => { if (wrapRef.current) wrapRef.current.scrollLeft = wrapRef.current.scrollWidth }, [])
+  useEffect(() => { if (!compact && wrapRef.current) wrapRef.current.scrollLeft = wrapRef.current.scrollWidth }, [compact])
 
   const metric = normalizeMetric(selectedMetric ?? localMetric)
   const metricValue = metric === 'vol' ? 'vol' : 'min'
@@ -45,10 +45,11 @@ export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChan
   const t1 = q(0.25), t2 = q(0.5), t3 = q(0.75)
   const level = a => !a ? 0 : !a[metricValue] ? 1 : a[metricValue] >= t3 ? 4 : a[metricValue] >= t2 ? 3 : a[metricValue] >= t1 ? 2 : 1
 
+  const totalWeeks = Math.max(1, Number(weeks) || (compact ? 18 : 53))
   const today = new Date(); today.setHours(12, 0, 0, 0)
   const ws = weekStartOf(S)
   const end = new Date(today); end.setDate(today.getDate() - weekDayOffset(today.getDay(), ws))
-  const start = new Date(end); start.setDate(end.getDate() - 52 * 7)
+  const start = new Date(end); start.setDate(end.getDate() - (totalWeeks - 1) * 7)
 
   const dayLabels = Array(7).fill(null)
   dayLabels[weekDayOffset(1, ws)] = 'Mon'
@@ -57,12 +58,14 @@ export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChan
 
   const months = [], cols = []
   let lastMonth = -1
-  for (let wk = 0; wk <= 52; wk++) {
+  for (let wk = 0; wk < totalWeeks; wk++) {
     const colStart = new Date(start); colStart.setDate(start.getDate() + wk * 7)
-    const mo = colStart.getMonth()
-    const showM = mo !== lastMonth && colStart.getDate() <= 7 && wk < 51
-    months.push(<span key={wk}>{showM ? t(MONTHS[mo]) : ''}</span>)
-    if (colStart.getDate() <= 7) lastMonth = mo
+    if (!compact) {
+      const mo = colStart.getMonth()
+      const showM = mo !== lastMonth && colStart.getDate() <= 7 && wk < totalWeeks - 1
+      months.push(<span key={wk}>{showM ? t(MONTHS[mo]) : ''}</span>)
+      if (colStart.getDate() <= 7) lastMonth = mo
+    }
     const cells = []
     for (let d = 0; d < 7; d++) {
       const day = new Date(colStart); day.setDate(colStart.getDate() + d)
@@ -72,12 +75,15 @@ export default function Heatmap({ S, onDay, metric: selectedMetric, onMetricChan
       // trained day so the note can be read (and changed) on a phone too.
       const note = !a && dayNoteOf(S, key)
       const cls = 'hm-c l' + level(a) + (note ? ' noted' : '') + (key === todayISO() ? ' today' : '') + (day > today ? ' future' : '')
+      const interactive = !compact && onDay && (a || note)
       cells.push(<div key={d} className={cls}
         title={key + (a ? ` · ${tn('{0} workout', '{0} workouts', a.n)} · ${t('{0} min', a.min)} · ${fmtVol(a.vol, S.unit)}` : note ? ` · ${dayNoteLine(note, t)}` : '')}
-        {...tappable(a || note ? () => onDay?.(key) : undefined)} />)
+        {...(interactive ? tappable(() => onDay(key)) : {})} />)
     }
     cols.push(<div key={wk} className="hm-col">{cells}</div>)
   }
+
+  if (compact) return <div className="hm-compact"><div className="hm-grid">{cols}</div></div>
 
   return <>
     <Segmented value={metric} onChange={changeMetric}
