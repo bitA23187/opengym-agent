@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -14,12 +14,12 @@ import {
 } from '../lib/foods.js'
 import { menuSheet } from '../sheets.jsx'
 import { Button, SearchField, Segmented } from './ui.jsx'
-import CardHead from './CardHead.jsx'
 import Icon from './Icon.jsx'
 import { NUTRIENT_LABELS, MACROS, macroLabel, number } from './NutritionSummary.jsx'
 
 const VALUE_SOURCES = ['Label', 'Estimate', 'Weighed estimate', 'GPT estimate']
 const PAGE_SIZE = 20
+const INLINE_RESULTS = 5
 
 function emptyFoodForm() {
   return {
@@ -35,13 +35,15 @@ function emptyFoodForm() {
 
 export function FoodForm({ food, close }) {
   const [form, setForm] = useState(() => (food ? structuredClone(food) : emptyFoodForm()))
+  const [aliases, setAliases] = useState((food?.aliases || []).join(', '))
   const [error, setError] = useState('')
   const change = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const handleSubmit = e => {
     e.preventDefault()
     try {
-      useStore.getState().update(s => putFood(s, food?.id || uid(), form))
+      const input = { ...form, aliases: aliases.split(/[,，、;；]/) }
+      useStore.getState().update(s => putFood(s, food?.id || uid(), input))
       close()
     } catch (err) {
       setError(err.message)
@@ -70,6 +72,15 @@ export function FoodForm({ food, close }) {
           maxLength={120}
           value={form.brand || ''}
           onChange={e => change('brand', e.target.value)}
+        />
+      </label>
+
+      <label className="nutrition-field">
+        {t('Aliases')}
+        <input
+          className="field"
+          value={aliases}
+          onChange={e => setAliases(e.target.value)}
         />
       </label>
 
@@ -226,18 +237,90 @@ export function FoodForm({ food, close }) {
   )
 }
 
-export function FoodLibraryLink() {
+const openFoodMenu = f => menuSheet({
+  title: f.name,
+  items: [
+    {
+      icon: 'pencil',
+      label: t('Edit'),
+      onClick: () => useUI.getState().openSheet(close => <FoodForm food={f} close={close} />),
+    },
+    {
+      icon: f.archived ? 'undo' : 'folder',
+      label: t(f.archived ? 'Restore' : 'Archive'),
+      onClick: () => useStore.getState().update(s => putFood(s, f.id, { ...f, archived: !f.archived })),
+    },
+  ],
+})
+
+function FoodRows({ foods, pageSize, markArchived = false }) {
+  const [limit, setLimit] = useState(pageSize)
+  return <>
+    {foods.slice(0, limit).map(f => (
+      <button type="button" className="food-library-row" key={f.id} onClick={() => openFoodMenu(f)}>
+        <span className="food-library-info">
+          <span className="food-library-name">
+            {f.name}
+            {f.brand && <small>{f.brand}</small>}
+          </span>
+          <span className="food-library-nutrients">
+            {[
+              markArchived && f.archived && t('Archived foods'),
+              t(FOOD_PREPARATION_LABELS[f.preparation] || f.preparation),
+              ...MACROS.map(k => `${macroLabel(k)} ${number(f.nutrients[k])}`),
+            ].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+        <span className="food-library-energy">
+          <strong>{number(f.nutrients.calories, 0)}</strong> kcal
+          <small>/ {f.basis.quantity} {t(f.basis.unit)}</small>
+        </span>
+      </button>
+    ))}
+    {foods.length > limit && (
+      <Button size="sm" variant="ghost" onClick={() => setLimit(n => n + pageSize)}>
+        {t('Show more')}
+      </Button>
+    )}
+  </>
+}
+
+/** Nutrition page: one row that searches the whole library in place and opens its page. */
+export function FoodSearchCard() {
   const S = useStore(s => s.S)
   const nav = useNavigate()
-  const foods = useMemo(() => foodList(S), [S.foods, S.nutritionEntries])
+  const [query, setQuery] = useState('')
+  const asked = query.trim()
+  const foods = useMemo(
+    () => (asked ? foodList(S, { query: asked, include_archived: true }) : []),
+    [S.foods, S.nutritionEntries, asked]
+  )
+  // Leaves the room above the keyboard to the results.
+  const moveToTop = e => e.target.closest('.card').scrollIntoView?.({ block: 'start' })
 
   return (
-    <section className="card nutrition-library-link">
-      <CardHead
-        title={t('Food library')}
-        meta={t('{0} foods', foods.length)}
-        onOpen={() => nav('/nutrition/foods')}
-      />
+    <section className="card food-search-card" aria-label={t('Food library')}>
+      <div className="food-search-row">
+        <SearchField
+          type="search"
+          aria-label={t('Search foods')}
+          placeholder={t('Search foods')}
+          value={query}
+          onFocus={moveToTop}
+          onChange={e => setQuery(e.target.value)}
+          onClear={() => setQuery('')}
+        />
+        <button type="button" className="food-search-open" onClick={() => nav('/nutrition/foods')}>
+          {t('Food library')}<Icon name="chevronRight" />
+        </button>
+      </div>
+      {asked && (
+        <div className="food-search-results" aria-live="polite">
+          {foods.length
+            ? <FoodRows key={asked} foods={foods} pageSize={INLINE_RESULTS} markArchived />
+            : <p className="small muted">{t('No matching foods')}</p>}
+        </div>
+      )}
     </section>
   )
 }
@@ -247,7 +330,6 @@ export function FoodLibrary() {
   const nav = useNavigate()
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
-  const [limit, setLimit] = useState(PAGE_SIZE)
 
   const foods = useMemo(
     () =>
@@ -256,24 +338,6 @@ export function FoodLibrary() {
       ),
     [S.foods, S.nutritionEntries, query, archived]
   )
-
-  useEffect(() => { setLimit(PAGE_SIZE) }, [query, archived])
-
-  const openFoodMenu = f => menuSheet({
-    title: f.name,
-    items: [
-      {
-        icon: 'pencil',
-        label: t('Edit'),
-        onClick: () => useUI.getState().openSheet(close => <FoodForm food={f} close={close} />),
-      },
-      {
-        icon: f.archived ? 'undo' : 'folder',
-        label: t(f.archived ? 'Restore' : 'Archive'),
-        onClick: () => useStore.getState().update(s => putFood(s, f.id, { ...f, archived: !f.archived })),
-      },
-    ],
-  })
 
   return (
     <div className="narrow nutrition-page">
@@ -328,33 +392,7 @@ export function FoodLibrary() {
           </div>
         )}
 
-        {foods.slice(0, limit).map(f => (
-          <button type="button" className="food-library-row" key={f.id} onClick={() => openFoodMenu(f)}>
-            <span className="food-library-info">
-              <span className="food-library-name">
-                {f.name}
-                {f.brand && <small>{f.brand}</small>}
-              </span>
-              <span className="food-library-nutrients">
-                {[
-                  t(FOOD_PREPARATION_LABELS[f.preparation] || f.preparation),
-                  ...MACROS.map(k => `${macroLabel(k)} ${number(f.nutrients[k])}`),
-                ].join(' · ')}
-              </span>
-            </span>
-            <span className="food-library-energy">
-              <strong>{number(f.nutrients.calories, 0)}</strong> kcal
-              <small>/ {f.basis.quantity} {t(f.basis.unit)}</small>
-            </span>
-          </button>
-        ))}
-
-        {foods.length > limit && (
-          <Button size="sm" variant="ghost" onClick={() => setLimit(n => n + PAGE_SIZE)}>
-            {t('Show more')}
-          </Button>
-        )}
-
+        <FoodRows key={archived + query} foods={foods} pageSize={PAGE_SIZE} />
       </section>
     </div>
   )

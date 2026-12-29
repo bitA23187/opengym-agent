@@ -127,20 +127,6 @@ function nutrientAverage(days, nutrient) {
   return { value: totals.length ? Math.round(totals.reduce((n, total) => n + total.value, 0) / totals.length * 10) / 10 : null, days: totals.length }
 }
 
-// Means use recorded values; missing dates/nutrients are unknown, never zero.
-export function nutritionWeeks(S, from, to, weekStart = 1) {
-  const weeks = new Map()
-  for (const day of nutritionRange(S, from, to)) {
-    const date = new Date(day.date + 'T12:00:00Z')
-    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() - weekStart + 7) % 7)
-    const key = date.toISOString().slice(0, 10)
-    if (!weeks.has(key)) weeks.set(key, [])
-    weeks.get(key).push(day)
-  }
-  return [...weeks].map(([week, days]) => ({ week, loggedDays: days.length,
-    averages: Object.fromEntries(NUTRIENTS.map(k => [k, nutrientAverage(days, k)])) }))
-}
-
 // A fixed calendar window preserves missing days; averages retain per-nutrient coverage.
 // `openDay` is the nutrition day still in progress: listed with the others, but a half-eaten day
 // would pull every average down, so it is left out of them.

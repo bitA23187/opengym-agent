@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {FOOD_UNITS,FOOD_PREPARATIONS} from '../../frontend/src/lib/foods.js';
+import {FOOD_UNITS,FOOD_PREPARATIONS,FOOD_ALIAS_LIMIT} from '../../frontend/src/lib/foods.js';
 const nutrient=z.number().nonnegative().max(5000).nullable().optional();
 export const sugarDescription = 'Sugar (g). Use labeled added sugars if present, otherwise labeled sugar or total sugars. Use null for unknown.';
 export const addedSugar = nutrient.describe(sugarDescription);
@@ -19,4 +19,10 @@ export const mealItemSchema=z.object({
   serving_id:z.string().min(1).max(64).optional().describe("Saved serving ID."),
   food_snapshot:foodSchema.optional().describe("Snapshot for estimate or preserving meal values."),
 }).strict().refine(i=>!!i.food_id||!!i.food_snapshot,'Provide food_id or an explicit food snapshot');
-export const foodUpdateSchema=z.object({operation:z.enum(['upsert','archive','restore','delete']),id:z.string().min(1).max(100).optional().describe('Explicit ID when referenced by entries in this batch; otherwise generated.'),food:foodSchema.optional()}).strict();
+const aliases=z.array(z.string().trim().min(1).max(120)).max(FOOD_ALIAS_LIMIT).optional();
+export const foodUpdateSchema=z.object({
+  operation:z.enum(['upsert','add_aliases','archive','restore','delete']),
+  id:z.string().min(1).max(100).optional().describe('Explicit ID when referenced by entries in this batch; otherwise generated.'),
+  food:foodSchema.extend({aliases:aliases.describe('Short names the user says; name keeps the full printed name. Omit to keep saved ones.')}).optional(),
+  aliases:aliases.describe('add_aliases only.'),
+}).strict();

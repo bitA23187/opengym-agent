@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createNutrition,appendNutritionUpdate} from '../nutrition.js';
+import {matchFoods} from '../food-matching.js';
 const user={id:'alice'},grant='g',timezone='Asia/Taipei';
 const label={name:'半熟芝士',brand:'Example',basis:{quantity:100,unit:'g'},nutrients:{calories:309,protein:8.1,carbs:20.7,fat:21.7},source:'Label',source_reference:'1293 kJ per 100 g'};
 const entry=items=>({date:'2026-10-23',meal:'Snack',source:'Label',eaten_at:'2026-10-24T00:30:00+08:00',items});
@@ -68,4 +69,28 @@ test('different known brands coexist; missing brand cannot silently create an am
  assert.deepEqual(h.state,before);
  const unbranded=setup();save(unbranded,unbranded.service.preview(user,grant,{timezone,foods:[{operation:'upsert',id:'toast',food:{...toast,brand:''}}]}));
  assert.throws(()=>unbranded.service.preview(user,grant,{timezone,foods:[{operation:'upsert',food:toast}]}),/Ambiguous food brand/);
+});
+
+test('aliases are saved with a new food, learned later without resending it, and kept by an update',()=>{
+ const h=setup(),preview=foods=>h.service.preview(user,grant,{timezone,foods});
+ save(h,preview([{operation:'upsert',id:'cheese',food:{...label,name:'北海道半熟厚乳芝士',aliases:['半熟芝士']}}]));
+ const learned=preview([{operation:'add_aliases',id:'cheese',aliases:['半熟','小蛋糕']}]);
+ assert.equal(learned.authorization.requires_user_confirmation,false);
+ assert.match(learned.confirmation_summary,/Update food "北海道半熟厚乳芝士":\n {2}aliases: .*小蛋糕/);
+ save(h,learned);
+ save(h,preview([{operation:'upsert',id:'cheese',food:{...label,name:'北海道半熟厚乳芝士',nutrients:{...label.nutrients,calories:310}}}]));
+ const saved=h.state.foods.cheese;
+ assert.deepEqual(saved.aliases,['半熟芝士','半熟','小蛋糕']);
+ assert.equal(saved.nutrients.calories,310);
+ const [match]=matchFoods(h.state,{queries:['小蛋糕'],include_archived:false}).matches;
+ assert.deepEqual(match,{query:'小蛋糕',match:'exact',food_ids:['cheese']});
+ save(h,h.service.preview(user,grant,{timezone,entries:[entry([{item_id:'a',food_id:'cheese',quantity:10,unit:'g'}])]}));
+ assert.equal(Object.values(h.state.nutritionEntries)[0].items[0].food_snapshot.aliases,undefined);
+});
+test('add_aliases needs a saved food and aliases, and the other operations refuse them',()=>{
+ const h=setup(),preview=food=>()=>h.service.preview(user,grant,{timezone,foods:[food]});
+ assert.throws(preview({operation:'add_aliases',id:'missing',aliases:['x']}),/Food ID not found/);
+ save(h,preview({operation:'upsert',id:'cheese',food:label})());
+ assert.throws(preview({operation:'add_aliases',id:'cheese'}),/requires aliases/);
+ assert.throws(preview({operation:'archive',id:'cheese',aliases:['x']}),/only add_aliases/);
 });

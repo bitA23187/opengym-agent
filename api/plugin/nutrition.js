@@ -93,6 +93,12 @@ export const nutritionUpdateShape = {
   delete_ids: z.array(z.string().min(1).max(100)).max(50).optional().describe('Existing meal IDs to delete on explicit request.'),
 };
 
+function changedFood({ operation, food, aliases }, old) {
+  if (operation === 'upsert') return { ...food, aliases: food.aliases ?? old?.aliases };
+  if (operation === 'add_aliases') return { ...old, aliases: [...(old.aliases || []), ...aliases] };
+  return { ...old, archived: operation === 'archive' };
+}
+
 export function applyNutritionUpdate(s, update) {
   const now = Math.max(Date.now(), highestStamp(s) + 1);
   for (const f of update.foods || []) {
@@ -189,7 +195,10 @@ export function createNutrition({ read, append, autoSaveUsers = directSaveUsers(
           } else if (!old?.name) {
             throw Error('Food ID not found.');
           } else if (f.food) {
-            throw Error('Archive/restore/delete accept only the food ID.');
+            throw Error('Only upsert accepts food details.');
+          }
+          if ((f.operation === 'add_aliases') !== Boolean(f.aliases?.length)) {
+            throw Error('add_aliases requires aliases, and only add_aliases accepts them outside food.');
           }
           if (f.operation === 'delete') {
             if (Object.values(s.nutritionEntries || {}).some(e => e.items?.some(i => i.food_id === id))) {
@@ -198,8 +207,7 @@ export function createNutrition({ read, append, autoSaveUsers = directSaveUsers(
             library.foods = { ...library.foods, [id]: {} };
             return { operation: f.operation, id };
           }
-          const food = f.operation === 'upsert' ? f.food : { ...old, archived: f.operation === 'archive' };
-          putFood(library, id, food);
+          putFood(library, id, changedFood(f, old));
           return { operation: f.operation, id, food: library.foods[id] };
         });
 
@@ -350,7 +358,7 @@ export function createNutrition({ read, append, autoSaveUsers = directSaveUsers(
         const autoSave =
           permitsDirectSave(autoSaveUsers, user.id) &&
           !update.delete_ids.length &&
-          foods.every(f => ['upsert', 'restore'].includes(f.operation)) &&
+          foods.every(f => ['upsert', 'add_aliases', 'restore'].includes(f.operation)) &&
           !reviewQuestions.length;
         const affectedDates = [
           ...new Set(

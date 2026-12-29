@@ -267,7 +267,7 @@ export const TOOL_SPECS = [
     'list_foods',
     'Use this to search saved foods (食物库、品牌、每100克营养成分). For a whole meal send every food once in queries. Check nutrition label, preparation, basis and servings before logging intake or reusing a food ID. Follow next_offset.',
     {
-      query: z.string().max(120).optional().describe('Food name or brand; omit to browse.'),
+      query: z.string().max(120).optional().describe('Name, abbreviation, alias or brand; omit to browse.'),
       queries: z.array(z.string().trim().min(1).max(120)).min(1).max(30).optional()
         .describe('All foods of one report; returns matches by name. Replaces query/offset.'),
       include_archived: z.boolean().default(false).describe('Include archived profiles to identify or restore.'),

@@ -38,13 +38,6 @@ describe('nutrition records',()=>{
   })
 })
 
-it('weekly averages include all recorded days regardless of legacy flags',async()=>{
- const {nutritionWeeks}=await import('./nutrition.js'),s=base()
- putMeal(s,'a',{...meal,calories:500},10);s.nutritionDays[meal.date]={complete:true,_ts:11}
- putMeal(s,'b',{...meal,date:'2026-10-24',calories:2000},12)
- const [week]=nutritionWeeks(s,'2026-10-19','2026-10-25')
- expect(week).not.toHaveProperty('completedDays');expect(week.averages.calories).toEqual({value:1250,days:2})
-})
 it('explicit backup replacement clears meals via tombstones',async()=>{
  const {stampReplace}=await import('./sync-merge.js'),s=base(),next=base();putMeal(s,'a',meal,10);stampReplace(next,[s],20)
  expect(nutritionDay(mergeStates(next,s),meal.date).meals).toHaveLength(0)

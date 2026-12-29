@@ -80,15 +80,16 @@ const changesOrNone = lines => (lines.length ? lines : ['  No field changes.']);
 
 function foodLines({ operation, id, before, after }) {
   const name = text(after?.name || before?.name || id);
-  if (operation !== 'upsert') return [`${operation.toUpperCase()} food ${name}.`];
+  if (!['upsert', 'add_aliases'].includes(operation)) return [`${operation.toUpperCase()} food ${name}.`];
   if (before?.name) return [`Update food ${name}:`, ...changesOrNone(fieldChanges(before, after))];
-  const { basis, servings } = after;
+  const { basis, servings, aliases = [] } = after;
   return [
     `Add food ${name}${after.brand ? ` (${after.brand})` : ''}, ${after.preparation}: ` +
       `${nutrients(after.nutrients, { alcoholUnknown: after.alcohol_unknown === true })} ` +
       `per ${basis.quantity} ${basis.unit}; source ${after.source}` +
       `${after.source_reference ? ` ${text(after.source_reference)}` : ''}` +
-      `${servings.length ? `; servings ${servings.map(s => `${text(s.name)} = ${s.quantity} ${s.unit}`).join(', ')}` : ''}.`,
+      `${servings.length ? `; servings ${servings.map(s => `${text(s.name)} = ${s.quantity} ${s.unit}`).join(', ')}` : ''}` +
+      `${aliases.length ? `; also called ${aliases.map(text).join(', ')}` : ''}.`,
   ];
 }
 

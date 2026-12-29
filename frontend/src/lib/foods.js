@@ -1,4 +1,5 @@
 // Reusable food profiles and immutable per-meal snapshots. No density or raw/cooked conversions.
+import { foodSearch } from './food-search.js'
 
 export const FOOD_NUTRIENTS = ['calories', 'protein', 'carbs', 'fat', 'alcohol', 'added_sugar']
 export const FOOD_UNITS = ['g', 'ml', 'serving']
@@ -18,6 +19,22 @@ function parseNonNegative(value, max) {
   const num = Number(value)
   if (Number.isFinite(num) && num >= 0 && num <= max) return num
   return NaN
+}
+
+export const FOOD_ALIAS_LIMIT = 20
+
+function cleanAliases(aliases, name) {
+  const seen = new Set([name.toLowerCase()])
+  const kept = (aliases || []).map(alias => String(alias).trim()).filter(alias => {
+    const key = alias.toLowerCase()
+    if (!alias || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  if (kept.length > FOOD_ALIAS_LIMIT || kept.some(alias => alias.length > 120)) {
+    throw Error('Too many or too long food aliases.')
+  }
+  return kept
 }
 
 export function cleanFood(input) {
@@ -88,9 +105,11 @@ export function cleanFood(input) {
     throw Error('Too many food servings.')
   }
 
+  const aliases = cleanAliases(input.aliases, name)
   return {
     ...(input.alcohol_unknown === true ? { alcohol_unknown: true } : {}),
     name,
+    ...(aliases.length ? { aliases } : {}),
     brand: String(input.brand || '').slice(0, 120),
     basis,
     nutrients,
@@ -126,7 +145,7 @@ export function putFood(S, id, input, now = Date.now()) {
 }
 
 export function foodItem(input, food) {
-  const snapshot = cleanFood(food || input.food_snapshot)
+  const { aliases: _aliases, ...snapshot } = cleanFood(food || input.food_snapshot)
   const quantity = Number(input.quantity)
   if (
     !input.item_id ||
@@ -237,8 +256,7 @@ export function foodList(S, { query = '', include_archived = false, now = Date.n
     }
   }
 
-  const needle = query.trim().normalize('NFKC').toLowerCase()
-  return Object.entries(S.foods || {})
+  const foods = Object.entries(S.foods || {})
     .filter(([, f]) => f?.name)
     .map(([id, f]) => {
       const lastActivity = Math.max(Number(f._ts) || 0, activity.get(id) || 0)
@@ -248,10 +266,7 @@ export function foodList(S, { query = '', include_archived = false, now = Date.n
         archived: f.archived === true || (lastActivity > 0 && lastActivity <= cutoff.getTime()),
       }
     })
-    .filter(
-      f =>
-        (include_archived || !f.archived) &&
-        (!needle || [f.name, f.brand].join(' ').normalize('NFKC').toLowerCase().includes(needle))
-    )
+    .filter(f => include_archived || !f.archived)
     .sort((a, b) => a.name.localeCompare(b.name))
+  return query.trim() ? foodSearch(foods)(query).map(({ food }) => food) : foods
 }

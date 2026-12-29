@@ -1,27 +1,20 @@
 import {cleanFood,FOOD_NUTRIENTS,foodList} from '../../frontend/src/lib/foods.js';
+import {foodSearch} from '../../frontend/src/lib/food-search.js';
 
 const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
 const MATCHES_PER_QUERY=5;
 
-// Reports say 无糖可乐一罐 for a food saved as 可乐, so a saved name inside the query also counts.
-function matchRank(food,query) {
-  const name=normalize(food.name),brand=normalize(food.brand);
-  if(name===query||brand+name===query)return 3;
-  if((brand+name).includes(query))return 2;
-  return name.length>=2&&query.includes(name)?1:0;
-}
 export function matchFoods(state,{queries,include_archived}) {
-  const library=foodList(state,{include_archived}),found=new Map();
+  const search=foodSearch(foodList(state,{include_archived})),found=new Map();
   const matches=queries.map(query=>{
-    const hits=library.map(food=>({food,rank:matchRank(food,normalize(query))})).filter(hit=>hit.rank)
-      .sort((a,b)=>b.rank-a.rank).slice(0,MATCHES_PER_QUERY).map(hit=>hit.food);
-    for(const food of hits)found.set(food.id,food);
-    return {query,food_ids:hits.map(food=>food.id)};
+    const hits=search(query).slice(0,MATCHES_PER_QUERY);
+    for(const {food} of hits)found.set(food.id,food);
+    return {query,match:hits[0]?.match||'none',food_ids:hits.map(({food})=>food.id)};
   });
   return {
     matches,
     foods:[...found.values()],
-    instructions:'food_ids are candidates; check preparation, brand and basis. Empty food_ids means the food is not saved: use a food_snapshot.',
+    instructions:'food_ids are candidates, best first; check preparation, brand and basis. match=exact is the saved name or an alias. For abbreviation, approximate or several plausible foods, use the brand and wording to decide, otherwise ask; once settled, store the wording with foods[].operation=add_aliases in the same preview. match=none means the food is not saved: use a food_snapshot, or create it from a complete label.',
   };
 }
 const identity=f=>[normalize(f.name),normalize(f.brand),f.preparation,f.basis.unit];

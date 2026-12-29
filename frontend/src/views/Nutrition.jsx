@@ -4,7 +4,7 @@ import { useUI } from '../store/useUI.js'
 import { uid } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import {
-  NUTRIENTS, MEALS, NUTRITION_SOURCES, putMeal, removeMeal, nutritionDay, nutritionWeeks, nutritionOverview,
+  NUTRIENTS, MEALS, NUTRITION_SOURCES, putMeal, removeMeal, nutritionDay, nutritionOverview,
   mealEnergy, nutritionToday, shiftNutritionDate, addedSugarLimit,
 } from '../lib/nutrition.js'
 import { foodList, foodItem, cleanMealItems, itemTotals, FOOD_PREPARATION_LABELS } from '../lib/foods.js'
@@ -14,9 +14,9 @@ import { confirmSheet } from '../sheets.jsx'
 import DetailBack from '../components/DetailBack.jsx'
 import Icon from '../components/Icon.jsx'
 import DatePicker from '../components/DatePicker.jsx'
-import { FoodLibraryLink } from '../components/FoodLibrary.jsx'
+import { FoodSearchCard } from '../components/FoodLibrary.jsx'
 import MealBars, { sourceLabel } from '../components/MealBars.jsx'
-import { NUTRIENT_LABELS, unitOf, number, amountOf, dayLabel, DayIntake, AverageNote, NutritionTrend } from '../components/NutritionSummary.jsx'
+import { NUTRIENT_LABELS, unitOf, number, amountOf, DayIntake, AverageNote, NutritionTrend } from '../components/NutritionSummary.jsx'
 
 const goalLabel = k => (k === 'added_sugar' ? 'Added-sugars limit' : NUTRIENT_LABELS[k])
 const update = fn => useStore.getState().update(fn)
@@ -160,9 +160,9 @@ function Goals({ close }) {
 
 function IntakeTrend({ S, today }) {
   const [range, setRange] = useState(7), [metric, setMetric] = useState('calories')
-  const from = shiftNutritionDate(today, -(range - 1))
-  const weeks = useMemo(() => nutritionWeeks(S, from, shiftNutritionDate(today, -1), S.weekStart ?? 1), [S.nutritionEntries, from, today, S.weekStart])
-  const overview = useMemo(() => nutritionOverview(S, today, range, today), [S.nutritionEntries, today, range])
+  // The week labels today's column. A line would show the day in progress as a drop.
+  const end = range > 7 ? shiftNutritionDate(today, -1) : today
+  const overview = useMemo(() => nutritionOverview(S, end, range, today), [S.nutritionEntries, end, today, range])
   const average = overview.averages[metric]
   return <section className="card nutrition-card nutrition-trends">
     <h2>{t('Intake trend')}</h2>
@@ -179,14 +179,6 @@ function IntakeTrend({ S, today }) {
       <AverageNote average={average} closedDays={overview.closedDays} />
     </div>
     <NutritionTrend overview={overview} metric={metric} range={range} goals={S.nutritionGoals || {}} />
-    {weeks.length > 0 && <details className="nutrition-weekly">
-      <summary>{t('Weekly average')}<Icon name="chevronDown" /></summary>
-      <div className="nutrition-week-list">{weeks.slice().reverse().map(w => <div className="nutrition-week-row" key={w.week}>
-        <time dateTime={w.week}>{dayLabel(w.week)}</time>
-        <span className="muted">{t('{0} days', w.averages[metric].days)}</span>
-        <strong>{amountOf(metric, w.averages[metric].value)} <small>{unitOf(metric)}</small></strong>
-      </div>)}</div>
-    </details>}
   </section>
 }
 
@@ -231,7 +223,7 @@ export default function Nutrition() {
       <DayIntake day={day} goals={S.nutritionGoals || {}} />
       {day.meals.length > 0 && <MealBars meals={day.meals} showFoods onEdit={entry => mealSheet(date, entry)} onDelete={confirmDelete} />}
     </section>
-    <FoodLibraryLink />
+    <FoodSearchCard />
     <IntakeTrend S={S} today={today} />
     <GoalList goals={S.nutritionGoals} />
   </div>

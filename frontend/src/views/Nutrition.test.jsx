@@ -14,7 +14,7 @@ import {nutritionToday, nutritionDay} from '../lib/nutrition.js'
 import {foodItem} from '../lib/foods.js'
 import {confirmSheet} from '../sheets.jsx'
 vi.mock('react-router-dom',()=>({useNavigate:()=>vi.fn(),useLocation:()=>({state:null})}))
-vi.mock('../sheets.jsx',()=>({confirmSheet:vi.fn()}))
+vi.mock('../sheets.jsx',()=>({confirmSheet:vi.fn(),menuSheet:vi.fn()}))
 let host,root,original,open
 beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(new Date(2026,10,5,12));globalThis.IS_REACT_ACT_ENVIRONMENT=true;host=document.createElement('div');document.body.append(host);root=createRoot(host);original=useStore.getState().S;useStore.setState({S:{...original,nutritionEntries:{},nutritionDays:{},nutritionGoals:{}},user:null});open=vi.spyOn(useUI.getState(),'openSheet').mockImplementation(fn=>act(()=>root.render(fn(()=>{}))));_setLangState('en',{})})
 afterEach(()=>{act(()=>root.unmount());host.remove();open.mockRestore();useStore.setState({S:original});_setLangState('en',{});vi.useRealTimers()})
@@ -214,7 +214,33 @@ it('orders intake with its meals, food library and trends, with visible range an
  const protein=[...host.querySelector('[aria-label="Nutrient"]').querySelectorAll('button')].find(b=>b.textContent==='Protein')
  act(()=>protein.click())
  expect(protein.getAttribute('aria-pressed')).toBe('true')
- expect(host.querySelector('input[type="search"]')).toBeNull()
+})
+it('searches the food library in place, archived foods included, and names a miss',()=>{
+ const saved=(name,extra)=>({name,basis:{quantity:100,unit:'g'},nutrients:{calories:90},preparation:'as_sold',servings:[],_ts:Date.now(),...extra})
+ useStore.setState({S:{...useStore.getState().S,foods:{
+  a:saved('裸酸奶 0蔗糖 希腊式浓缩风味发酵乳',{brand:'简爱'}),b:saved('希腊式酸奶',{brand:'光明',archived:true}),c:saved('米饭'),
+ }}})
+ act(()=>root.render(<Nutrition/>))
+ const card=()=>host.querySelector('.food-search-card')
+ const names=()=>[...card().querySelectorAll('.food-library-name')].map(e=>e.firstChild.textContent)
+ expect(names()).toEqual([])
+ enter('Search foods','希腊酸奶')
+ expect(names()).toEqual(['希腊式酸奶','裸酸奶 0蔗糖 希腊式浓缩风味发酵乳'])
+ expect(card().querySelector('.food-library-nutrients').textContent).toContain('Archived foods')
+ enter('Search foods','牛腩')
+ expect(card().textContent).toContain('No matching foods')
+ act(()=>card().querySelector('[aria-label="Clear"]').click())
+ expect(card().querySelector('.food-search-results')).toBeNull()
+})
+it('ends the longer trends on yesterday, while seven days keep today’s column',()=>{
+ useStore.setState({S:{...useStore.getState().S,nutritionEntries:{
+  a:fixtureMeal({calories:150}),b:fixtureMeal({date:yesterday,calories:2000}),c:fixtureMeal({date:'2026-10-06',calories:1000}),
+ }}})
+ act(()=>root.render(<Nutrition/>))
+ expect(host.querySelectorAll('.nutrition-trend-bar')).toHaveLength(2)
+ press('30 days')
+ expect(host.querySelector('.chart-i polyline').getAttribute('points').split(' ')).toHaveLength(2)
+ expect(host.querySelector('.nutrition-trend-summary').textContent).toBe('1,500 kcalAverage · without today2 / 30 recorded days')
 })
 it('edits and deletes a meal from its sheet',()=>{
  confirmSheet.mockClear()
@@ -241,7 +267,7 @@ it('keeps metric averages, units and range in sync', () => {
  expect(summary().textContent).toContain('1 / 6')
  act(()=>[...range.querySelectorAll('button')].find(b=>b.textContent==='30 days').click())
  expect(summary().querySelector('.nutrition-energy-number').textContent).toBe('60 g')
- expect(summary().textContent).toContain('2 / 29')
+ expect(summary().textContent).toContain('2 / 30')
  expect(host.querySelectorAll('.nutrition-trend-day')).toHaveLength(0)
  expect(host.querySelector('.chart-i')).not.toBeNull()
 })
@@ -279,7 +305,7 @@ it.each([[0,0],[14,0],[0,15],[14,60]])('names alcohol only when there was some a
 })
 
 it('tracks each nutrient reference across ranges, preserves missing intake and skips alcohol', () => {
-  useStore.setState({S:{...useStore.getState().S,nutritionEntries:{a:fixtureMeal({calories:2400,protein:120,carbs:200,fat:80})},nutritionGoals:{calories:2000,protein:100,carbs:250,fat:60,alcohol:10}}})
+  useStore.setState({S:{...useStore.getState().S,nutritionEntries:{a:fixtureMeal({date:yesterday,calories:2400,protein:120,carbs:200,fat:80})},nutritionGoals:{calories:2000,protein:100,carbs:250,fat:60,alcohol:10}}})
   act(()=>root.render(<Nutrition/>))
   for (const [name,goal] of [['Calories',2000],['Protein',100],['Carbohydrates',250],['Fat',60]]) {
     act(()=>[...host.querySelector('[aria-label="Nutrient"]').querySelectorAll('button')].find(b=>b.textContent===name).click())

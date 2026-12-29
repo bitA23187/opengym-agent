@@ -78,6 +78,7 @@ test('one food lookup covers a meal and reports what is missing', () => {
   const state = { foods: { rice, cola: { ...rice, name: '可乐', brand: '可口' } } };
   const result = matchFoods(state, { queries: ['米饭', '可口可乐', '可乐一罐', '牛腩'], include_archived: false });
   assert.deepEqual(result.matches.map(m => m.food_ids), [['rice'], ['cola'], ['cola'], []]);
+  assert.deepEqual(result.matches.map(m => m.match), ['exact', 'exact', 'partial', 'none']);
   assert.equal(result.foods.length, 2);
 });
 

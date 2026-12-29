@@ -178,7 +178,7 @@ v0.3.0 将训练导入的 `timezone` 新增为必填，但 ChatGPT 中已缓存�
 |---|---|
 | `get_profile` | 验证当前 OAuth 连接对应的账号，只返回本人稳定 ID、名称和显示标签 |
 | `search_exercises` | 中文/英文动作目录，返回真实 ID 与候选；`queries` 一次解析整份训练的动作名（最多 20 个）；模糊变体需询问 |
-| `list_foods` | 个人食物库；`queries` 一次匹配一餐或一天的食物（最多 30 个） |
+| `list_foods` | 个人食物库；`queries` 一次匹配一餐或一天的食物（最多 30 个），支持简称、别名和品牌限定，匹配级别见 [食品名称匹配与别名](PLUGIN_CAPABILITIES.md) |
 | `get_current_plan` | 单位、模板、周安排、日期覆盖、轮转/队列、长期训练背景；原始单侧 reps 是双侧合计 |
 | `get_training_session` | 指定日期的实际目标、开练组次、进阶原因、备注与后续日程；必须提供 IANA 时区，日期默认用户当地今天 |
 | `list_training_history` | 1–93 天闭区间内的训练列表，按 `next_offset` 分页；返回记录 ID、组数、训练量、已知时长 |
